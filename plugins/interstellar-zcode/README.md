@@ -66,9 +66,8 @@ To update later: edit the source, bump the version in `.zcode-plugin/plugin.json
 - The plugin-creator file check (manifest JSON, declared resources exist, paths stay inside the plugin, no leftover placeholders) reports 0 errors.
 - ZCode's own validator accepts the manifest: `zcode plugins validate` (CLI 0.18.4, the one bundled with the app) printed "Plugin manifest is valid".
 - ZCode's own marketplace helper accepts the catalog under its fixed name and keeps every catalog field.
-- Not done: a real install, and a hook fired through the plugin path by the ZCode runner. Both need the ZCode app.
 - The hook was run by hand from this location, as registered, against a throwaway home: `/kipp` recorded the role, session start brought the role back, an edit to `ledger.jsonl` was denied, an edit to any other file and an ordinary prompt changed nothing, and malformed input failed open. Every run exited 0.
-- Not done: `zcode plugins validate`, and a real install. Both need the ZCode app.
+- Not done: a real install, and a hook fired through the plugin path by the ZCode runner. Both need the ZCode app.
 
 ## Known gaps
 
