@@ -261,6 +261,20 @@ const snapshotOriginalWithoutOurs = (obj, reference) => {
       copy.hooks.events[event] = stripped;
     }
   }
+  // Containers the applier itself had to create (the mcp section, the servers
+  // map, the hooks section and its enabled flag and events map) are part of the
+  // addition, not a change to an unrelated setting: drop each one that is empty
+  // now and was absent in the original. Without this, a user who never wired a
+  // hook or a server by hand could not register at all.
+  if (copy.mcp?.servers !== undefined && Object.keys(copy.mcp.servers).length === 0 && reference?.mcp?.servers === undefined) {
+    delete copy.mcp.servers;
+  }
+  if (copy.mcp !== undefined && Object.keys(copy.mcp).length === 0 && reference?.mcp === undefined) delete copy.mcp;
+  if (copy.hooks?.events !== undefined && Object.keys(copy.hooks.events).length === 0 && reference?.hooks?.events === undefined) {
+    delete copy.hooks.events;
+  }
+  if (copy.hooks?.enabled === true && reference?.hooks?.enabled === undefined) delete copy.hooks.enabled;
+  if (copy.hooks !== undefined && Object.keys(copy.hooks).length === 0 && reference?.hooks === undefined) delete copy.hooks;
   return copy;
 };
 
