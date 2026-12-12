@@ -13,7 +13,7 @@ import { accessSync, constants, existsSync, mkdirSync, readFileSync, renameSync,
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { crewHome, envFilePath, KEY_NAME, projectConfigPath, readTypesafeKey, toolPath, waspNestHome } from "../hooks/lib/interstellar-env.mjs";
+import { crewHome, envFilePath, KEY_NAME, projectConfigPath, readTypesafeKey, toolPath, interstellarHome } from "../hooks/lib/interstellar-env.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PACK_ROOT = resolve(HERE, "..");
@@ -148,7 +148,7 @@ function checkNode() {
 }
 
 function checkDir(id, dir) {
-  if (!existsSync(dir)) return result(id, "FAIL", `${dir} does not exist`, "Run the doctor's init step: /interstellar-coding:doctor");
+  if (!existsSync(dir)) return result(id, "FAIL", `${dir} does not exist`, "Run the doctor's init step: /interstellar-zcode:doctor");
   if (!writable(dir)) return result(id, "FAIL", `${dir} is not a writable folder`, `Make ${dir} a folder your user account can write to.`);
   return result(id, "PASS", `${dir} exists and is writable`);
 }
@@ -156,7 +156,7 @@ function checkDir(id, dir) {
 function checkEnvFile(env) {
   const path = envFilePath(env);
   if (!existsSync(path)) {
-    return result("env-file", "WARN", `${path} does not exist`, "Run /interstellar-coding:doctor to create it from the template.");
+    return result("env-file", "WARN", `${path} does not exist`, "Run /interstellar-zcode:doctor to create it from the template.");
   }
   if (IS_WINDOWS) return result("env-file", "PASS", `${path} exists (permissions are not checked on Windows)`);
   const mode = statSync(path).mode & 0o777;
@@ -200,7 +200,7 @@ function checkPlugins(env) {
     data = JSON.parse(readFileSync(path, "utf8"));
   } catch {
     return [result("plugins", "WARN", `could not verify required plugins (${path} not readable)`,
-      `Make sure ${REQUIRED_PLUGINS.join(", ")} are installed and enabled alongside interstellar-coding.`)];
+      `Make sure ${REQUIRED_PLUGINS.join(", ")} are installed and enabled alongside interstellar-zcode.`)];
   }
   const ids = Object.keys(isObject(data?.plugins) ? data.plugins : isObject(data) ? data : {});
   const names = new Set(ids.map((id) => id.split("@")[0]));
@@ -213,7 +213,7 @@ function checkPlugins(env) {
   }
   return REQUIRED_PLUGINS.map((name) => {
     if (!names.has(name)) {
-      return result(`plugin-${name}`, "FAIL", `${name} is not installed`, `Install it: /plugin install ${name} (same marketplace as interstellar-coding).`);
+      return result(`plugin-${name}`, "FAIL", `${name} is not installed`, `Install it: /plugin install ${name} (it comes from the wasp-nest marketplace).`);
     }
     if (enabled) {
       const keys = Object.keys(enabled).filter((k) => k.split("@")[0] === name);
@@ -238,7 +238,7 @@ function checkProject(repo) {
   const path = projectConfigPath(root, CONFIG_NAME);
   if (!path) {
     return result("project-config", "WARN", `no ${CONFIG_DIR}/${CONFIG_NAME} in ${root} (hooks run generic checks only)`,
-      "Run /interstellar-coding:doctor inside the repository and answer the project questions.");
+      "Run /interstellar-zcode:doctor inside the repository and answer the project questions.");
   }
   let cfg;
   try {
@@ -252,7 +252,7 @@ function checkProject(repo) {
 }
 
 function runChecks(env, repo) {
-  const checks = [checkNode(), checkDir("wasp-nest-home", waspNestHome(env)), checkDir("crew-home", crewHome(env)), checkEnvFile(env)];
+  const checks = [checkNode(), checkDir("interstellar-home", interstellarHome(env)), checkDir("crew-home", crewHome(env)), checkEnvFile(env)];
   const key = checkKey(env);
   checks.push(key.check);
   for (const tool of OPTIONAL_TOOLS) checks.push(checkTool(tool));
@@ -282,7 +282,7 @@ function pluginVersion() {
 
 function initFiles(env) {
   const actions = [];
-  for (const dir of [waspNestHome(env), crewHome(env)]) {
+  for (const dir of [interstellarHome(env), crewHome(env)]) {
     if (!existsSync(dir)) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       actions.push(`created ${dir}`);
@@ -329,7 +329,7 @@ function projectCommand(args) {
   if (args.show) {
     const path = projectConfigPath(root, CONFIG_NAME);
     if (!path) {
-      console.log(`No project config in ${root}. Run /interstellar-coding:doctor to create ${CONFIG_DIR}/${CONFIG_NAME}.`);
+      console.log(`No project config in ${root}. Run /interstellar-zcode:doctor to create ${CONFIG_DIR}/${CONFIG_NAME}.`);
       return 0;
     }
     let cfg;

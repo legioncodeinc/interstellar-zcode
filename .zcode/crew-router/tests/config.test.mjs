@@ -23,7 +23,7 @@ const runApply = (configPath, extra = [], pinned = PINNED) =>
 
 function baseConfig() {
   return {
-    plugins: { enabledPlugins: { "wasp-nest": true } },
+    plugins: { enabledPlugins: { "some-market": true } },
     skills: { disabled: { "some-skill": true } },
     mcp: {
       servers: {
@@ -231,7 +231,7 @@ test("the registration is built from this checkout and the user's home", () => {
   assert.equal(r.node, nodeOnPath());
   assert.equal(r.files.serverMjs, join(CREW_DIR, "src", "server.mjs"));
   assert.equal(r.files.hookMjs, join(CREW_DIR, "src", "hook.mjs"));
-  assert.equal(r.stateRoot, join(homedir(), ".wasp-nest", "crew-router"));
+  assert.equal(r.stateRoot, join(homedir(), ".interstellar", "crew-router"));
   assert.deepEqual(r.mcpServerEntry.env, { CREW_ROUTER_STATE_ROOT: r.stateRoot }, "no roster or beacon unless given");
   assert.equal(r.mcpServerEntry.command, r.node);
   assert.equal(r.mcpServerEntry.args[0], r.files.serverMjs);
@@ -393,6 +393,17 @@ test("a node path with a space, or one the shell would not read literally, is qu
     const run = spawnSync("sh", ["-c", r.hooks[event].command], { encoding: "utf8" });
     assert.equal(run.status, 0, `${event}: ${run.stderr}`);
     assert.equal(run.stdout, `${r.files.hookMjs}\n${event}\n`, `${event}: node receives the hook path and the event as two arguments`);
+  }
+});
+
+test("no beacon is registered unless one is named", () => {
+  const p = writeFixtureConfig();
+  const r = runApply(p, [], ["--state-root", OPTS.stateRoot, "--no-roster"]);
+  assert.equal(r.status, 0, r.stderr);
+  const after = JSON.parse(readFileSync(p, "utf8"));
+  assert.equal(Object.hasOwn(after.mcp.servers["crew-router"].env, "CREW_ROUTER_BEACON_SESSIONS"), false);
+  for (const event of ["SessionStart", "UserPromptSubmit"]) {
+    assert.equal(JSON.stringify(after.hooks.events[event]).includes("CREW_ROUTER_BEACON_SESSIONS"), false, `${event}: no beacon in the hook command`);
   }
 });
 

@@ -9,11 +9,11 @@ Research window 2026-05-25 to 2026-11-25. Every claim cites a file under `raw/`.
 | The team is managed by a lead development engineer, TARS; roles may be altered or added where warranted | `raw/owner-role-brief-2026-11-25.md` |
 | TARS orchestrates with `tars-stinger`, collects progress throughout the project, and incorporates it additively by messaging OWEL | same |
 | OWEL inserts a ledger entry for any update and never erases entries; the ledger is never deleted or edited, only appended to | same |
-| KIPP is the product team and librarian, armed with `library-stinger` | same |
+| KIPP is the product team and librarian, loaded with `library-stinger` | same |
 | CASE is a consultant and contrarian who brings a new perspective, and needed a skill written | same |
 | LADY does deep independent investigation with `audit-my-code-stinger`, summoning sub-skills and creating sub-agents from the audit tool | same |
-| MOON, armed with `time-blocked-turns`, keeps a running record of each agent's output, dormancy and repeated attempts, and may pause or terminate under-performing agents after their work is safely stored and ready for the inbound agent TARS will spawn | same |
-| OWEL, armed with `knowledge-stinger`, maintains `library/knowledge/{private|public}`, observes CTRs, PRDs, PRs and decisions made with the user, reads transcripts, and writes documentation unprompted, including ADRs | same |
+| MOON, loaded with `time-blocked-turns`, keeps a running record of each agent's output, dormancy and repeated attempts, and may pause or terminate under-performing agents after their work is safely stored and ready for the inbound agent TARS will spawn | same |
+| OWEL, loaded with `knowledge-stinger`, maintains `library/knowledge/{private|public}`, observes CTRs, PRDs, PRs and decisions made with the user, reads transcripts, and writes documentation unprompted, including ADRs | same |
 | Every role needs a command, an agent, a skill with guides and references, and hooks for session start and for a post-compact resume that reinvokes the skill every time | same |
 
 ## D2. Claude Code hook events

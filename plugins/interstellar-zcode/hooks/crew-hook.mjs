@@ -11,7 +11,7 @@
 //         node crew-hook.mjs show [--session <id>]
 //   The event comes from the payload's hook_event_name, else from argv.
 //
-// Claims: ${INTERSTELLAR_CREW_DIR:-~/.wasp-nest/interstellar-coding}/sessions/<session_id>.json
+// Claims: ${INTERSTELLAR_CREW_DIR:-~/.interstellar/interstellar-zcode}/sessions/<session_id>.json
 //   {"version":1,"role":"kipp","claimedAt":"<ISO UTC>","cwd":"<abs>","effortFolder":"<abs>"?}
 //   One file per session, so two sessions never rewrite the same file.
 //   A claim older than CLAIM_MAX_AGE_DAYS is ignored.
@@ -19,11 +19,11 @@
 // Events:
 //   UserPromptSubmit / UserPromptExpansion  typed crew command -> write the claim, print one context line.
 //                 The command may start any line, or appear qualified anywhere (see roleFromPrompt).
-//   SessionStart  claimed session, or one started as a crew Drone (agent_type) -> context telling the
-//                 model its role and to load the role skill and armament first. source "compact" is the
+//   SessionStart  claimed session, or one started as a crew crew member (agent_type) -> context telling the
+//                 model its role and to load the role skill and loadout first. source "compact" is the
 //                 post-compact resume and says so.
 //   PreCompact    claimed session -> plain stdout asking the summary to keep role, skill and effort folder.
-//   SubagentStart agent_type is a crew Drone -> context telling the subagent to load its paired skill first.
+//   SubagentStart agent_type is a crew crew member -> context telling the subagent to load its paired skill first.
 //   PreToolUse    Edit/Write/MultiEdit/NotebookEdit on the ledger record -> deny. Nothing else is ever denied.
 //                 Out of its reach by design: shell writes, and tools the binding does not match
 //                 (for example a patch tool or an MCP file tool). ledger.mjs verify covers those.
@@ -36,19 +36,19 @@ import { fileURLToPath } from "node:url";
 import { crewHome } from "./lib/interstellar-env.mjs";
 
 export const ROLES = {
-  tars: { title: "TARS, lead development engineer and orchestrator", command: "interstellar", skill: "crew-tars-stinger", armament: "tars-stinger" },
-  kipp: { title: "KIPP, product team and librarian", command: "kipp", skill: "crew-kipp-stinger", armament: "library-stinger" },
-  case: { title: "CASE, consultant and contrarian", command: "case", skill: "crew-case-stinger", armament: "its own guides (structured dissent)" },
-  lady: { title: "LADY, deep independent investigator", command: "lady", skill: "crew-lady-stinger", armament: "audit-my-code-stinger" },
-  moon: { title: "MOON, operating efficiency", command: "moon", skill: "crew-moon-stinger", armament: "time-blocked-turns" },
-  owel: { title: "OWEL, documentarian and ledger keeper", command: "owel", skill: "crew-owel-stinger", armament: "knowledge-stinger (and adr-writing-stinger for decisions)" },
-  coop: { title: "COOP, build engineer", command: "coop", skill: "crew-coop-stinger", armament: "/smoke-it for a PRD-driven build, else pest-controller-suit" },
-  murph: { title: "MURPH, verification and release gate", command: "murph", skill: "crew-murph-stinger", armament: "/ship-gate (security-stinger, then quality-stinger)" },
-  ranger: { title: "RANGER, release lead", command: "ranger", skill: "crew-ranger-stinger", armament: "git-stinger" },
-  brand: { title: "BRAND, incident lead", command: "brand", skill: "crew-brand-stinger", armament: "its own guides (incident record template)" },
+  tars: { title: "TARS, lead development engineer and orchestrator", command: "interstellar", skill: "crew-tars", loadout: "tars-stinger" },
+  kipp: { title: "KIPP, product team and librarian", command: "kipp", skill: "crew-kipp", loadout: "library-stinger" },
+  case: { title: "CASE, consultant and contrarian", command: "case", skill: "crew-case", loadout: "its own guides (structured dissent)" },
+  lady: { title: "LADY, deep independent investigator", command: "lady", skill: "crew-lady", loadout: "audit-my-code-stinger" },
+  moon: { title: "MOON, operating efficiency", command: "moon", skill: "crew-moon", loadout: "time-blocked-turns" },
+  owel: { title: "OWEL, documentarian and ledger keeper", command: "owel", skill: "crew-owel", loadout: "knowledge-stinger (and adr-writing-stinger for decisions)" },
+  coop: { title: "COOP, build engineer", command: "coop", skill: "crew-coop", loadout: "/smoke-it for a PRD-driven build, else pest-controller-suit" },
+  murph: { title: "MURPH, verification and release gate", command: "murph", skill: "crew-murph", loadout: "/ship-gate (security-stinger, then quality-stinger)" },
+  ranger: { title: "RANGER, release lead", command: "ranger", skill: "crew-ranger", loadout: "git-stinger" },
+  brand: { title: "BRAND, incident lead", command: "brand", skill: "crew-brand", loadout: "its own guides (incident record template)" },
 };
 const COMMAND_TO_ROLE = Object.fromEntries(Object.entries(ROLES).map(([role, r]) => [r.command, role]));
-const PLUGIN = "interstellar-coding";
+const PLUGIN = "interstellar-zcode";
 export const SESSION_ID = /^[A-Za-z0-9._-]{1,120}$/;
 export const MAX_PATH = 256;
 export const CLAIM_MAX_AGE_DAYS = 30;
@@ -123,7 +123,7 @@ export function effortDir(value) {
   try { return lstatSync(path).isDirectory() ? path : null; } catch { return null; }
 }
 
-// "/kipp", "/interstellar-coding:kipp do x" -> "kipp". A bare "kipp" counts only when allowBare is
+// "/kipp", "/interstellar-zcode:kipp do x" -> "kipp". A bare "kipp" counts only when allowBare is
 // set, which is used for an expansion event's command_name and never for typed prompt text:
 // "case sensitivity bug, please fix" is an ordinary sentence, not the /case command.
 export function roleFromCommand(text, allowBare = false) {
@@ -149,7 +149,7 @@ const QUALIFIED = new RegExp(`(?:^|\\s)/${PLUGIN}:([a-z0-9-]+)(?=[\\s.,;:!?)]|$)
 //   - a line that starts with the command, bare or qualified: "/owel" on line 10 of a start_session
 //     brief ("<system-reminder>...\n\nBackground ...\n\nTask:\n/owel"), as well as a prompt that is
 //     only "/kipp do x";
-//   - the qualified command anywhere after whitespace: "Hi /interstellar-coding:interstellar TARS".
+//   - the qualified command anywhere after whitespace: "Hi /interstellar-zcode:interstellar TARS".
 //     The desktop app records that as a skill mention, so no UserPromptExpansion fires for it.
 // A bare command mid-sentence ("please run /kipp later") is prose and does not count. A prompt that
 // names two different roles is ambiguous and claims nothing.
@@ -167,10 +167,10 @@ export function roleFromPrompt(text) {
   return roles.size === 1 ? [...roles][0] : null;
 }
 
-// "crew-kipp-wasp-drone" or "interstellar-coding:crew-kipp-wasp-drone" -> "kipp".
+// "crew-kipp" or "interstellar-zcode:crew-kipp" -> "kipp".
 export function roleFromAgentType(value) {
   if (typeof value !== "string") return null;
-  const match = /^(?:([a-z0-9-]+):)?crew-([a-z]+)-wasp-drone$/.exec(value);
+  const match = /^(?:([a-z0-9-]+):)?crew-([a-z]+)$/.exec(value);
   if (!match || (match[1] && match[1] !== PLUGIN)) return null;
   return Object.hasOwn(ROLES, match[2]) ? match[2] : null;
 }
@@ -240,7 +240,7 @@ export function startContext(role, source, effortFolder) {
       `Interstellar Coding compaction recovery. This session is ${r.title}.`,
       "Context was just compacted. The summary is not your rules. BEFORE any other work, in order:",
       `1. Reinvoke your role skill ${skillRef(role)}: read SKILL.md and every guide it points to, in full.`,
-      `2. Re-arm: ${r.armament}.`,
+      `2. Reload: ${r.loadout}.`,
       "3. Read the crew contract (crew-protocol references/REFERENCE.md) and your guides/01-start-and-resume.md.",
       `4. Restore state from the effort folder, not from the summary.${effort}`,
       "5. Tell OWEL you resumed (LEDGER line, type resume), then continue. An action the summary says was under way resumes only if the record shows who approved it.",
@@ -248,7 +248,7 @@ export function startContext(role, source, effortFolder) {
   }
   return [
     `Interstellar Coding session start (${source || "start"}). This session is ${r.title}.`,
-    `Before any other work: load your role skill ${skillRef(role)} in full, then arm ${r.armament}, then follow your guides/01-start-and-resume.md.${effort}`,
+    `Before any other work: load your role skill ${skillRef(role)} in full, then load ${r.loadout}, then follow your guides/01-start-and-resume.md.${effort}`,
   ].join("\n");
 }
 
@@ -259,13 +259,13 @@ export function claimContext(role) {
 
 export function subagentContext(role) {
   const r = ROLES[role];
-  return `You are ${r.title} of the Interstellar Coding crew. Before any planning or work: load your paired skill ${skillRef(role)} in full, arm ${r.armament}, and read the crew contract (crew-protocol references/REFERENCE.md). You cannot spawn nested agents; return a dispatch list to the orchestrator instead.`;
+  return `You are ${r.title} of the Interstellar Coding crew. Before any planning or work: load your paired skill ${skillRef(role)} in full, load ${r.loadout}, and read the crew contract (crew-protocol references/REFERENCE.md). You cannot spawn nested agents; return a dispatch list to the orchestrator instead.`;
 }
 
 export function preCompactNote(role, effortFolder) {
   const r = ROLES[role];
   return [
-    `Keep these facts in the summary verbatim: this session is ${r.title} of the Interstellar Coding crew; its role skill is ${r.skill} and its armament is ${r.armament};`,
+    `Keep these facts in the summary verbatim: this session is ${r.title} of the Interstellar Coding crew; its role skill is ${r.skill} and its loadout is ${r.loadout};`,
     `${effortFolder ? `its effort folder is the path ${JSON.stringify(effortFolder)}; ` : ""}after this compaction it must reload that skill before any other work.`,
     "Also keep: unanswered questions, ledger submissions not yet confirmed by OWEL, attempt counts on the current problem, and who approved each action under way.",
   ].join(" ");

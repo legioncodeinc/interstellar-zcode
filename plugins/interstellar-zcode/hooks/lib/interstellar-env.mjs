@@ -2,7 +2,7 @@
 // Node standard library only. Works the same on macOS, Linux and Windows.
 //
 // TYPESAFE_API_KEY comes from the environment first, else from one KEY=value line in
-// ~/.wasp-nest/.env.interstellar (override the path with INTERSTELLAR_ENV_FILE).
+// ~/.interstellar/.env.interstellar (override the path with INTERSTELLAR_ENV_FILE).
 // The value is returned to the caller only. Never log it, write it, or put it on a command line.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -12,18 +12,18 @@ export const ENV_FILE_NAME = ".env.interstellar";
 export const KEY_NAME = "TYPESAFE_API_KEY";
 const MAX_ENV_BYTES = 16 * 1024;
 
-// ~/.wasp-nest, overridable for tests with WASP_NEST_HOME.
-export function waspNestHome(env = process.env) {
-  return resolve(env.WASP_NEST_HOME || join(homedir(), ".wasp-nest"));
+// ~/.interstellar, overridable for tests with INTERSTELLAR_HOME.
+export function interstellarHome(env = process.env) {
+  return resolve(env.INTERSTELLAR_HOME || join(homedir(), ".interstellar"));
 }
 
-// ~/.wasp-nest/interstellar-coding: crew claims, doctor marker, compliance state.
+// ~/.interstellar/interstellar-zcode: crew claims, doctor marker, compliance state.
 export function crewHome(env = process.env) {
-  return resolve(env.INTERSTELLAR_CREW_DIR || join(waspNestHome(env), "interstellar-coding"));
+  return resolve(env.INTERSTELLAR_CREW_DIR || join(interstellarHome(env), "interstellar-zcode"));
 }
 
 export function envFilePath(env = process.env) {
-  return resolve(env.INTERSTELLAR_ENV_FILE || join(waspNestHome(env), ENV_FILE_NAME));
+  return resolve(env.INTERSTELLAR_ENV_FILE || join(interstellarHome(env), ENV_FILE_NAME));
 }
 
 // Parse KEY=value lines. Ignores blanks, comments and "export ". Strips one pair of matching quotes.

@@ -13,7 +13,7 @@ The owner defined six: TARS, KIPP, CASE, LADY, MOON and OWEL, and left it open t
 | RANGER, release lead | After a PASS, merges, deploys and follow-on builds were each waiting on TARS or an owner reply. RANGER runs that queue in a fixed order, only within the owner's recorded words, and holds the rest. Promoted from the trial. |
 | BRAND, incident lead | A production failure had no single owner, and nobody was bound to judge a deploy before the next one went. BRAND leads each incident to a verified close and gives RANGER a verdict on every deploy. Promoted from the trial. |
 
-No further roles were added. Design, CI engineering and the like are specialist Drones COOP arms itself with through `pest-controller-suit`; they are skills a builder uses, not standing crew seats.
+No further roles were added. Design, CI engineering and the like are specialist agents COOP loads itself with through `pest-controller-suit`; they are skills a builder uses, not standing crew seats.
 
 ## One writer per thing
 
@@ -41,7 +41,7 @@ TARS spawns; BRAND may spawn COOP fix chips for an incident it leads, nothing el
 - TARS is the only general spawner: crew roles, chips, replacement agents and investigation sessions.
 - BRAND's authority is scoped. It covers a COOP fix chip for a failure named in an incident record BRAND leads. BRAND adds the chip's roster row and tells TARS in the same turn. Any other spawn BRAND needs, it asks TARS for.
 - The reason for the exception: during an incident, routing every fix chip through TARS added a hop while production was broken. The scope keeps the rest of the crew's spawning in one place.
-- Subagents an armament dispatches inside a role's own session are not crew spawns (see the authority table).
+- Subagents an loadout dispatches inside a role's own session are not crew spawns (see the authority table).
 
 ## Hard cases
 

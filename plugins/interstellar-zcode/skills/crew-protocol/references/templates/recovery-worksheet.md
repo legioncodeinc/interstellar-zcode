@@ -16,4 +16,4 @@ Fill this after a compaction or restart when the facts are not all in front of y
 | Approvals in force and their source | | Owner words, ledger `owner` entries |
 | Other agents' files I must not touch | | Crew roster, chip briefs |
 
-Then: reload the role skill, re-arm, send OWEL the `resume` line, continue.
+Then: reload the role skill, reload, send OWEL the `resume` line, continue.

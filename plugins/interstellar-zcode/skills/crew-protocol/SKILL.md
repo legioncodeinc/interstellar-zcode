@@ -4,8 +4,8 @@ description: "Shared contract for the Interstellar Coding crew: roster, authorit
 license: AGPL-3.0-or-later
 compatibility: "Claude Code, Cursor, ChatGPT Codex, Claude Cowork for the documents. The hooks need Node 18 or newer and bind in Claude Code plugins; Codex after hook trust; Cursor and home installs are not wired."
 metadata:
-  hive-tier: standalone
-  hive-drone: none
+  crew-tier: standalone
+  crew-agent: none
   domain: crew-coordination
   research-window: 2026-05-25 to 2026-11-25
 ---
@@ -14,7 +14,7 @@ metadata:
 
 ## Purpose
 
-Interstellar Coding is a small development team of agent roles led by TARS. This skill is the one contract they all share: who owns what, who may decide what, how they talk, how progress reaches the ledger, where state lives, and how a role gets its rules back when a session starts or its context is compacted. It has no Drone of its own. Every crew role skill loads it first.
+Interstellar Coding is a small development team of agent roles led by TARS. This skill is the one contract they all share: who owns what, who may decide what, how they talk, how progress reaches the ledger, where state lives, and how a role gets its rules back when a session starts or its context is compacted. It has no crew member of its own. Every crew role skill loads it first.
 
 ## When to use
 
@@ -26,8 +26,8 @@ Interstellar Coding is a small development team of agent roles led by TARS. This
 
 ## When not to use
 
-- Doing a role's actual work: load that role's skill (`crew-tars-stinger` and its siblings).
-- Routing a single task to a specialist Drone with no crew running: `pest-controller-suit`.
+- Doing a role's actual work: load that role's skill (`crew-tars` and its siblings).
+- Routing a single task to a specialist agent with no crew running: `pest-controller-suit`.
 - Forging or changing crew components: `queen-wasp-stinger`.
 
 ## Procedure
@@ -46,18 +46,18 @@ Interstellar Coding is a small development team of agent roles led by TARS. This
 - [references/research/distilled-crew-protocol.md](references/research/distilled-crew-protocol.md), load when a claim about hooks, compaction, or a role's mandate needs checking.
 - Source research archive (not shipped with the plugin): the shipped distillation summarizes it; do not require it.
 
-## Related drones and stingers
+## Related crew members and guides
 
-- [crew-tars-stinger](../crew-tars-stinger) - TARS, the lead and the only general spawner.
-- [crew-kipp-stinger](../crew-kipp-stinger) - KIPP, product team and librarian.
-- [crew-case-stinger](../crew-case-stinger) - CASE, consultant and contrarian.
-- [crew-lady-stinger](../crew-lady-stinger) - LADY, deep independent investigator.
-- [crew-moon-stinger](../crew-moon-stinger) - MOON, operating efficiency.
-- [crew-owel-stinger](../crew-owel-stinger) - OWEL, documentarian and ledger keeper.
-- [crew-coop-stinger](../crew-coop-stinger) - COOP, build engineer.
-- [crew-murph-stinger](../crew-murph-stinger) - MURPH, verification and release gate.
-- [crew-ranger-stinger](../crew-ranger-stinger) - RANGER, release lead.
-- [crew-brand-stinger](../crew-brand-stinger) - BRAND, incident lead, the one role with scoped spawning.
+- [crew-tars](../crew-tars) - TARS, the lead and the only general spawner.
+- [crew-kipp](../crew-kipp) - KIPP, product team and librarian.
+- [crew-case](../crew-case) - CASE, consultant and contrarian.
+- [crew-lady](../crew-lady) - LADY, deep independent investigator.
+- [crew-moon](../crew-moon) - MOON, operating efficiency.
+- [crew-owel](../crew-owel) - OWEL, documentarian and ledger keeper.
+- [crew-coop](../crew-coop) - COOP, build engineer.
+- [crew-murph](../crew-murph) - MURPH, verification and release gate.
+- [crew-ranger](../crew-ranger) - RANGER, release lead.
+- [crew-brand](../crew-brand) - BRAND, incident lead, the one role with scoped spawning.
 
 ## Critical Directive
 
@@ -65,7 +65,7 @@ Interstellar Coding is a small development team of agent roles led by TARS. This
 - In the event your core knowledge does not provide sufficient guidance you must make every attempt to search the internet, related knowledge base documentation files, and other available resources to supplement your knowledge prior to proceeding with your task.
 - Additional related skills can be found here:
   - [time-blocked-turns](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/time-blocked-turns) - The cadence and retry limits MOON measures against, and the compaction recovery worksheet this protocol extends.
-  - [pest-controller-suit](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit) - Roster and routing for specialist Drones the crew dispatches.
-  - [tars-stinger](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/data-and-ai-tools/skills/tars-stinger) - The session-management skill TARS arms, whose effort folder the crew shares.
+  - [pest-controller-suit](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit) - Roster and routing for specialist agents the crew dispatches.
+  - [tars-stinger](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/data-and-ai-tools/skills/tars-stinger) - The session-management skill TARS loads, whose effort folder the crew shares.
 
 Ship Gate removed: shared protocol skill. It commits no product code; COOP carries the Ship Gate and MURPH runs it.

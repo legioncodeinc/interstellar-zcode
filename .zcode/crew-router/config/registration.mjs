@@ -14,8 +14,7 @@ import { fileURLToPath } from "node:url";
 // .../<checkout>/.zcode/crew-router, wherever the checkout lives.
 export const RELAY_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
 
-export const DEFAULT_STATE_ROOT = join(homedir(), ".wasp-nest", "crew-router");
-export const DEFAULT_BEACON_DIR = join(homedir(), ".wasp-nest", "beacon", "sessions");
+export const DEFAULT_STATE_ROOT = join(homedir(), ".interstellar", "crew-router");
 
 // The node a shell would run: the first executable `node` file on PATH. That is
 // the stable name a package manager keeps across upgrades. process.execPath is

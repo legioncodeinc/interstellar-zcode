@@ -17,8 +17,8 @@ Give ZCode the people, the playbooks and the gatekeepers it needs to build, and 
 ## Start here
 
 1. In the ZCode desktop app, open **Plugin Marketplace**, click **Add**, then **Add Plugin Marketplace**, and add this repository: `https://github.com/legioncodeinc/interstellar-zcode.git`. The catalog sits at the repository root, in `.claude-plugin/marketplace.json`.
-2. Under **Personal**, open `interstellar-zcode`, pick `interstellar-zcode`, and click **Install**. Expect version 0.1.1 and the Legion logo.
-3. The role guides load their working methods from four other plugins, which need to stay installed and enabled: `interstellar-coding`, `wasp-nest-core`, `data-and-ai-tools` and `code-audit-tools`. The copied crew files also still name `interstellar-coding`, so leave that one on.
+2. Under **Personal**, open `interstellar-zcode`, pick `interstellar-zcode`, and click **Install**. Expect version 0.2.0 and the Legion logo.
+3. The role guides load their working methods from skills in five other plugins, which need to stay installed and enabled: `wasp-nest-core`, `data-and-ai-tools`, `code-audit-tools`, `platform-and-release-tools` and `business-and-product-tools`, all from the `wasp-nest` marketplace. This plugin does not stand alone yet. [What was kept, and why](plugins/interstellar-zcode/README.md#what-was-kept-and-why) explains.
 
 The crew's hooks need `node` on PATH. The message relay is optional and is not installed by the plugin; one command registers it, see [crew-router](.zcode/crew-router/README.md).
 
@@ -32,7 +32,7 @@ Open the repository you want to work on and type:
 
 The session becomes TARS and boots OWEL, MOON, CASE and KIPP. Nothing is built until you name an outcome. No role commits, pushes or deploys without your word.
 
-`/doctor` sets the crew up on a machine and records a repository's project answers. Its script is unchanged from The Wasp Nest and has not been proven on ZCode yet, so check what it reports.
+`/doctor` sets the crew up on a machine and records a repository's project answers. Its script was adapted like everything else and has not been proven on ZCode yet. Its check for required plugins looks in a Claude Code folder, so expect a warning there.
 
 ## The problem this fixes
 
@@ -98,14 +98,16 @@ A role claims its session when you type its command. The plugin's session-start 
 | **Hook** | A check ZCode runs on session start, on each prompt, and before file edits. |
 | **Relay** | The crew-router: a local tool that delivers routine messages as context, not as prompts. |
 
+A role's guide is the skill `crew-<role>` and its agent is `crew-<role>`. KIPP's, for example, are the skill `crew-kipp` and the agent `crew-kipp`.
+
 ## What ships
 
 | Component | Version | Skills | Agents | Commands | What it does |
 | --- | --- | ---: | ---: | ---: | --- |
-| [interstellar-zcode](plugins/interstellar-zcode/README.md) | 0.1.1 | 22 | 10 | 11 | The crew for ZCode: the roles, the crew protocol, the commands, and hooks that name only the events this host has. |
+| [interstellar-zcode](plugins/interstellar-zcode/README.md) | 0.2.0 | 22 | 10 | 11 | The crew for ZCode: the roles, the crew protocol, the commands, and hooks that name only the events this host has. |
 | [crew-router](.zcode/crew-router/README.md) | 1.0.0 | | | | A bounded stdio MCP relay with one tool. Node built-ins, no dependencies, with its own test suite. |
 
-The [catalog](.claude-plugin/marketplace.json) at the repository root exposes the plugin as its own marketplace, `interstellar-zcode`. The crew files are copied unchanged from the Interstellar Coding plugin, version 3.2.0. What was left out, and why, is in the [plugin's README](plugins/interstellar-zcode/README.md).
+The [catalog](.claude-plugin/marketplace.json) at the repository root exposes the plugin as its own marketplace, `interstellar-zcode`. The crew files are adapted from the Interstellar Coding plugin, version 3.2.0: renamed and reworded, with nothing else changed. Exactly what that means, and what was left out, is in the [plugin's README](plugins/interstellar-zcode/README.md).
 
 ## Learn and build on it
 
@@ -116,7 +118,7 @@ The [catalog](.claude-plugin/marketplace.json) at the repository root exposes th
 
 ## License and attribution
 
-Interstellar for ZCode is created by **Mario Aldayuz and [Legion Code Inc.](https://www.legioncodeinc.com)**. First-party material is licensed under [AGPL-3.0-or-later](plugins/interstellar-zcode/LICENSE.md). The crew files are copied unchanged from the Interstellar Coding plugin and keep its license; see [third-party notices](plugins/interstellar-zcode/THIRD-PARTY-NOTICES.md).
+Interstellar for ZCode is created by **Mario Aldayuz and [Legion Code Inc.](https://www.legioncodeinc.com)**. First-party material is licensed under [AGPL-3.0-or-later](plugins/interstellar-zcode/LICENSE.md). The crew files are adapted from the Interstellar Coding plugin and keep its license; see [third-party notices](plugins/interstellar-zcode/THIRD-PARTY-NOTICES.md).
 
 Built for vibe coders. Go ship something you can prove works.
 

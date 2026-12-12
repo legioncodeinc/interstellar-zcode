@@ -34,4 +34,4 @@ One JSON file per repository: `.interstellar/interstellar.json` (preferred) or `
 | `compliance.deploy` | Omit for projects with no production deploy rule. Regexes are JavaScript source strings, matched per command segment. |
 | `compliance.ownerApprovalRequired` | Actions that always need their own owner yes; matched per command segment. |
 
-Secrets never go in this file. The TypeSafe key lives in `~/.wasp-nest/.env.interstellar` or the `TYPESAFE_API_KEY` environment variable.
+Secrets never go in this file. The TypeSafe key lives in `~/.interstellar/.env.interstellar` or the `TYPESAFE_API_KEY` environment variable.

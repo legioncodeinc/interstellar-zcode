@@ -4,24 +4,24 @@ The contract every Interstellar Coding role follows. Load it when you need the r
 
 ## Roster
 
-| Role | Title | Skill and Drone base | Command | Armament (load right after the role skill) | Owner of the armament |
+| Role | Title | Skill and crew member base | Command | Loadout (load right after the role skill) | Owner of the loadout |
 |---|---|---|---|---|---|
 | TARS | Lead development engineer, orchestrator | `crew-tars` | `/interstellar` | `tars-stinger` | `data-and-ai-tools` |
 | KIPP | Product team and librarian | `crew-kipp` | `/kipp` | `library-stinger` | `wasp-nest-core` |
-| CASE | Consultant and contrarian | `crew-case` | `/case` | `crew-case-stinger` itself (structured dissent) | `interstellar-coding` |
+| CASE | Consultant and contrarian | `crew-case` | `/case` | `crew-case` itself (structured dissent) | `interstellar-zcode` |
 | LADY | Deep independent investigator | `crew-lady` | `/lady` | `audit-my-code-stinger` | `code-audit-tools` |
 | MOON | Operating efficiency | `crew-moon` | `/moon` | `time-blocked-turns` | `wasp-nest-core` |
 | OWEL | Documentarian and ledger keeper | `crew-owel` | `/owel` | `knowledge-stinger`, plus `adr-writing-stinger` for decisions | `wasp-nest-core` |
-| COOP | Build engineer | `crew-coop` | `/coop` | `/smoke-it` for a PRD-driven build, else `pest-controller-suit` and the routed specialist Drone | `wasp-nest-core` |
+| COOP | Build engineer | `crew-coop` | `/coop` | `/smoke-it` for a PRD-driven build, else `pest-controller-suit` and the routed specialist agent | `wasp-nest-core` |
 | MURPH | Verification and release gate | `crew-murph` | `/murph` | `/ship-gate`: `security-stinger`, then `quality-stinger` | `wasp-nest-core` |
 | RANGER | Release lead | `crew-ranger` | `/ranger` | `git-stinger` | `wasp-nest-core` |
-| BRAND | Incident lead | `crew-brand` | `/brand` | `crew-brand-stinger` itself (incident record template) | `interstellar-coding` |
+| BRAND | Incident lead | `crew-brand` | `/brand` | `crew-brand` itself (incident record template) | `interstellar-zcode` |
 
 A base `crew-x` names the pair `crew-x-stinger` and `crew-x-wasp-drone`. TARS, KIPP, CASE, LADY, MOON and OWEL are the owner's roles (D1). COOP and MURPH were added because the owner's six had nobody who writes product code and nobody who gates a change independently of its author (D1, D6). RANGER and BRAND were promoted from a one-day trial on the owner's decision: RANGER runs the release queue after a PASS, and BRAND leads incidents and verifies deploys.
 
 The crew's CASE and KIPP replace the standing CASE and KIPP sessions that `tars-stinger` would start. Where this contract and `tars-stinger` differ on a crew matter, this contract wins: the ledger of record is OWEL's (TARS's own `ledger.md` is a working notebook), KIPP reserves PRD and IRD numbers, and outside the desktop app TARS runs the crew as top-level subagents instead of stopping.
 
-`/tars` (in `data-and-ai-tools`) is TARS alone. `/interstellar` is TARS leading this crew: it loads `crew-tars-stinger` first, which then arms `tars-stinger`.
+`/tars` (in `data-and-ai-tools`) is TARS alone. `/interstellar` is TARS leading this crew: it loads `crew-tars` first, which then loads `tars-stinger`.
 
 ## What each role owns
 
@@ -45,7 +45,7 @@ The crew's CASE and KIPP replace the standing CASE and KIPP sessions that `tars-
 | Plan, chip split, merge order, routine answers, re-briefs | TARS |
 | Spawning any session, crew role or replacement agent | TARS spawns; BRAND may spawn COOP fix chips for an incident it leads, nothing else. Other roles ask TARS |
 | A COOP fix chip for a failure in an incident BRAND leads | BRAND, which adds the roster row and tells TARS in the same turn |
-| Subagents an armament dispatches inside a role's own session (LADY's audit Drones, a COOP's `/smoke-it` specialists) | That role, for its own scope only, reported to TARS. These are not crew spawns |
+| Subagents an loadout dispatches inside a role's own session (LADY's audit agents, a COOP's `/smoke-it` specialists) | That role, for its own scope only, reported to TARS. These are not crew spawns |
 | Proportion, alternatives, dissent | CASE advises; TARS or the owner decides |
 | PRD and IRD numbering, feature intake | KIPP |
 | What gets documented, ADR wording, ledger entries | OWEL |
@@ -96,7 +96,7 @@ INTERVENTION | <effort> | who: <role or chip, id> | action: <PAUSED|TERMINATED> 
 <n>. <VERDICT> - <one sentence; conditions inline>
 ```
 
-Three messages are short blocks, not single lines. Their layouts live with the role that reads them: `ASK CASE` in [the challenge brief](../../crew-case-stinger/references/templates/challenge-brief.md), and `GATE`, `PASS` and `FAIL` in [the gate verdict template](../../crew-murph-stinger/references/templates/gate-verdict.md). RANGER's lines are in [its reference](../../crew-ranger-stinger/references/REFERENCE.md) and BRAND's in [its reference](../../crew-brand-stinger/references/REFERENCE.md).
+Three messages are short blocks, not single lines. Their layouts live with the role that reads them: `ASK CASE` in [the challenge brief](../../crew-case/references/templates/challenge-brief.md), and `GATE`, `PASS` and `FAIL` in [the gate verdict template](../../crew-murph/references/templates/gate-verdict.md). RANGER's lines are in [its reference](../../crew-ranger/references/REFERENCE.md) and BRAND's in [its reference](../../crew-brand/references/REFERENCE.md).
 
 ### LEDGER grammar
 
@@ -139,7 +139,7 @@ The crew shares TARS's effort folder (see `tars-stinger`, default `<repo>/.tars/
 | `crew/owel/` | OWEL | The observation log |
 | `crew/ledger/` | OWEL | Fallback ledger only when the repository has no `library/` |
 
-Per-machine: `${INTERSTELLAR_CREW_DIR:-~/.wasp-nest/interstellar-coding}/sessions/<session-id>.json` holds one role claim per session, written and read by the hook.
+Per-machine: `${INTERSTELLAR_CREW_DIR:-~/.interstellar/interstellar-zcode}/sessions/<session-id>.json` holds one role claim per session, written and read by the hook.
 
 ## Hooks
 
@@ -147,11 +147,11 @@ One script, `hooks/crew-hook.mjs`, bound in `hooks/hooks.json` (D2, D3).
 
 | Event | What it does |
 |---|---|
-| `UserPromptSubmit`, `UserPromptExpansion` | When the prompt asks for a crew command, records the role claim for this session id. A line that starts with the command counts, so a brief that puts `/owel` under a Background section claims OWEL; the qualified form (`/interstellar-coding:owel`) also counts anywhere after a space. A bare command mid-sentence, text inside `<system-reminder>` or `<cross-session-message>` blocks or code fences, and a prompt naming two roles claim nothing. |
-| `SessionStart` (`startup`, `resume`, `clear`) | For a claimed session, or one started as a crew Drone, tells the model its role and to load the role skill and armament before anything else |
-| `SessionStart` (`compact`) | The post-compact resume: tells the model it was compacted and to reinvoke its role skill, re-arm, and restore state before any other work |
+| `UserPromptSubmit`, `UserPromptExpansion` | When the prompt asks for a crew command, records the role claim for this session id. A line that starts with the command counts, so a brief that puts `/owel` under a Background section claims OWEL; the qualified form (`/interstellar-zcode:owel`) also counts anywhere after a space. A bare command mid-sentence, text inside `<system-reminder>` or `<cross-session-message>` blocks or code fences, and a prompt naming two roles claim nothing. |
+| `SessionStart` (`startup`, `resume`, `clear`) | For a claimed session, or one started as a crew crew member, tells the model its role and to load the role skill and loadout before anything else |
+| `SessionStart` (`compact`) | The post-compact resume: tells the model it was compacted and to reinvoke its role skill, reload, and restore state before any other work |
 | `PreCompact` | For a claimed session, asks the compaction summary to keep the role, skill and effort folder |
-| `SubagentStart` | When the subagent is a crew Drone, tells it to load its paired skill first |
+| `SubagentStart` | When the subagent is a crew crew member, tells it to load its paired skill first |
 | `PreToolUse` (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) | Denies direct edits to the ledger record |
 
 Unclaimed sessions get nothing. The hook is context injection, not enforcement: it cannot make a model obey, start a timer, or stop an agent. Without the hook, the fallback is the owner saying "re-ingest" and the role command. Cursor and home installs are not wired by this plugin; see [the recovery guide](../guides/03-session-start-and-compaction-recovery.md).
