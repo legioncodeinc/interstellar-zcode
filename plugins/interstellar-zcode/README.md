@@ -2,7 +2,7 @@
 
 # interstellar-zcode
 
-Version 0.2.0.
+Version 0.2.1.
 
 The Interstellar Coding crew, packaged for ZCode: TARS, KIPP, CASE, LADY, MOON, OWEL, COOP, MURPH, RANGER and BRAND. It carries the crew's guides, commands and agents, a ZCode manifest, and a hook file that only names events this host actually has.
 
@@ -33,7 +33,7 @@ This version also gives the crew its own names. The role skills are `crew-tars`,
 - Themed wording: "Stinger" to "guide", "Drone" to "crew member", "armament" and "arm" to "loadout" and "load", and three metadata keys in each role guide (`hive-tier`, `hive-drone`, `pair-drone` to `crew-tier`, `crew-agent`, `paired-agent`).
 - Exact corrections where the second set could not see a pattern or read a word wrongly: two guides that named the old agents with a placeholder, a doubled "crew crew member", and other plugins' agents that had been called crew members. Those are the audit agents LADY dispatches and the routed specialist COOP loads. They read "agent" now.
 
-110 of the 113 files are exactly that. The other three are the hook and the doctor script, with one hand-written line each, and this repository's own `hooks/hooks.json`.
+110 of the 113 files are exactly that. The other three are the doctor script, with one hand-written line; the hook, with two hand-written pieces (the agent-type pattern, and the recognition of ZCode's expanded command form described under "Hooks declared"); and this repository's own `hooks/hooks.json`.
 
 ## Left out on purpose
 
@@ -54,6 +54,8 @@ The skills, commands, agents, hooks and scripts no longer mention `interstellar-
 |---|---|---|
 | `SessionStart` | none | Brings a claimed session its role and tells it to load the role guide |
 | `UserPromptSubmit` | none | A typed crew command (`/kipp`, `/interstellar`, and so on) records the session's role |
+
+How a typed command claims a role on ZCode. The host expands a slash command before any hook runs, so the hook receives the expanded text, not what you typed. That text opens with a line like `Run custom command /kipp.` The hook reads the command name from that first line, and nowhere else, so a command body that quotes the phrase, or a sentence that merely mentions `/kipp`, claims nothing. It also still recognizes a raw `/kipp` and the qualified `/interstellar-zcode:kipp`.
 | `PreToolUse` | `Edit\|Write\|MultiEdit\|NotebookEdit` | Denies edits to `ledger.jsonl`. Nothing else is ever denied |
 
 Not declared, because ZCode has no such event: `PreCompact`, `UserPromptExpansion`, `SubagentStart`. The hook handles a session start whose source is `compact`, but nothing shows ZCode sends one. After a compaction, bring the role back by typing its command again.
@@ -63,7 +65,7 @@ Role claims live in `~/.interstellar/interstellar-zcode/sessions/`. `INTERSTELLA
 ## Install
 
 1. In ZCode, open **Plugin Marketplace**, click **Add**, then **Add Plugin Marketplace**, and add this repository: `https://github.com/legioncodeinc/interstellar-zcode.git`. Its catalog sits at the repository root, in `.claude-plugin/marketplace.json`, which names the marketplace `interstellar-zcode`.
-2. Under **Personal**, open `interstellar-zcode`, pick `interstellar-zcode`, and click **Install**. The details should show version 0.2.0, the name "Interstellar Coding for ZCode" and the Legion logo.
+2. Under **Personal**, open `interstellar-zcode`, pick `interstellar-zcode`, and click **Install**. The details should show version 0.2.1, the name "Interstellar Coding for ZCode" and the Legion logo.
 3. Keep the five plugins listed under "What was kept, and why" installed and enabled. `/doctor` checks for three of them: `wasp-nest-core`, `data-and-ai-tools` and `code-audit-tools`.
 
 If the older `interstellar-coding` plugin has its hooks wired into your `~/.zcode/cli/config.json` by hand, they keep running alongside these three once this plugin is installed. Take the hand-wired ones out then.
@@ -91,7 +93,8 @@ The relay is not registered by this plugin. It runs from `.zcode/crew-router` in
 - The 497 relative links inside the skills, commands and agents all resolve after the renames.
 - No themed wording is left in the skills, commands, agents, hooks or scripts, apart from other plugins' own identifiers: no "Stinger" as a word, no "Drone", no "armament", no "hive". No sentence still names the old skills or agents, placeholder patterns included.
 - The hook was run by hand from this location, as registered, against a throwaway home: `/kipp` recorded the role under `~/.interstellar/interstellar-zcode/sessions/`, session start brought the role back, `/interstellar-zcode:owel` was recognized and `/interstellar-coding:owel` was not, a session started as the `crew-owel` agent got the OWEL role, an edit to `ledger.jsonl` was denied, an edit to any other file and an ordinary prompt changed nothing, and malformed input failed open. Every run exited 0.
-- Not done: a real install, and a hook fired through the plugin path by the ZCode runner. Both need the ZCode app.
+- Role claims in ZCode's expanded form: a prompt opening with `Run custom command /<name>.` claims the role for all ten crew commands, with each command's real text as the body. `/doctor`, another plugin's qualified command, a command mentioned mid-sentence, the phrase inside a sentence, and the phrase on a later line all claim nothing. The shape of that prompt was read from what ZCode 4.2.0 actually sends a hook, with a temporary recording hook that was removed afterwards.
+- Not done: a real install, and a hook fired through the plugin path by the ZCode runner. Both need the ZCode app. The plugin has since been installed from this repository (0.2.0), and a typed `/kipp` through the installed plugin's hook wrote no claim, which is the defect fixed in 0.2.1. That fix has not yet been seen working through the installed plugin.
 
 ## Known gaps
 
