@@ -1,0 +1,24 @@
+{
+  "name": "interstellar-zcode",
+  "version": "0.1.0",
+  "description": "The Interstellar Coding crew for ZCode: TARS, KIPP, CASE, LADY, MOON, OWEL, COOP, MURPH, RANGER and BRAND, with the crew protocol, the role commands, and ZCode-native hooks for role claims, session recovery and ledger protection.",
+  "author": {
+    "name": "Legion Code Inc."
+  },
+  "license": "AGPL-3.0-or-later",
+  "skills": "./skills",
+  "commands": "./commands",
+  "agents": [
+    "./agents/crew-brand-wasp-drone.md",
+    "./agents/crew-case-wasp-drone.md",
+    "./agents/crew-coop-wasp-drone.md",
+    "./agents/crew-kipp-wasp-drone.md",
+    "./agents/crew-lady-wasp-drone.md",
+    "./agents/crew-moon-wasp-drone.md",
+    "./agents/crew-murph-wasp-drone.md",
+    "./agents/crew-owel-wasp-drone.md",
+    "./agents/crew-ranger-wasp-drone.md",
+    "./agents/crew-tars-wasp-drone.md"
+  ],
+  "hooks": "./hooks/hooks.json"
+}
