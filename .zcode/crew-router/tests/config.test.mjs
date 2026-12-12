@@ -150,3 +150,68 @@ test("refuses when a hooks section exists with enabled !== true", () => {
   assert.ok(r.stderr.includes("enabled"), r.stderr);
   assert.equal(readFileSync(p, "utf8"), before);
 });
+
+test("re-points the live registration: replaces this relay's own stale server entry and stale hooks from another checkout", () => {
+  const reg = JSON.parse(readFileSync(REG, "utf8"));
+  const oldDir = "/old/checkout/.zcode/crew-router";
+  const toOldCheckout = (s) =>
+    s.replace(reg.files.serverMjs, `${oldDir}/src/server.mjs`).replace(reg.files.hookMjs, `${oldDir}/src/hook.mjs`);
+  const staleServer = JSON.parse(JSON.stringify(reg.mcpServerEntry));
+  staleServer.args[0] = `${oldDir}/src/server.mjs`;
+  const p = writeFixtureConfig((cfg) => {
+    cfg.mcp.servers["crew-router"] = staleServer;
+    cfg.hooks.events.SessionStart.push({
+      hooks: [{ type: "command", command: toOldCheckout(reg.hooks.SessionStart.command), timeout: 10 }],
+    });
+    cfg.hooks.events.UserPromptSubmit = [
+      { hooks: [{ type: "command", command: toOldCheckout(reg.hooks.UserPromptSubmit.command), timeout: 10 }] },
+    ];
+  });
+  const original = JSON.parse(readFileSync(p, "utf8"));
+  const check = runApply(p, ["--check"]);
+  assert.equal(check.status, 0, check.stderr);
+  assert.ok(check.stdout.includes("stale relay entry will be replaced"), check.stdout);
+  assert.deepEqual(JSON.parse(readFileSync(p, "utf8")), original, "check mode must not touch the file");
+
+  const r = runApply(p);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes("unrelated settings preserved"), r.stdout);
+  const after = JSON.parse(readFileSync(p, "utf8"));
+
+  assert.deepEqual(after.mcp.servers["crew-router"], reg.mcpServerEntry);
+  const flat = (groups) => (groups || []).flatMap((g) => g.hooks || []);
+  for (const event of ["SessionStart", "UserPromptSubmit"]) {
+    const relayHooks = flat(after.hooks.events[event]).filter((h) => h.command.includes("/crew-router/src/hook.mjs"));
+    assert.equal(relayHooks.length, 1, `${event}: exactly one relay hook after the re-point`);
+    assert.equal(relayHooks[0].command, reg.hooks[event].command);
+    assert.equal(relayHooks[0].timeout, reg.hooks[event].timeout);
+    assert.ok(!JSON.stringify(after.hooks.events[event]).includes(oldDir), `${event}: the stale checkout command must be gone`);
+  }
+  assert.equal(after.hooks.events.SessionStart[0].hooks[0].command, "node existing-cadence.mjs", "unrelated hook preserved in place");
+  assert.deepEqual(after.mcp.servers.Littlebird, original.mcp.servers.Littlebird);
+  assert.deepEqual(after.mcp.servers.supabase, original.mcp.servers.supabase);
+  assert.deepEqual(after.hooks.events.PreToolUse, original.hooks.events.PreToolUse);
+
+  const again = runApply(p);
+  assert.equal(again.status, 0, again.stderr);
+  assert.ok(again.stdout.includes("no change needed"), again.stdout);
+});
+
+test("still refuses a crew-router server that is not exactly this relay", () => {
+  const reg = JSON.parse(readFileSync(REG, "utf8"));
+  const lookalikes = [
+    { ...reg.mcpServerEntry, env: { ...reg.mcpServerEntry.env, UNRELATED_TOKEN: "x" } },
+    { ...reg.mcpServerEntry, args: [...reg.mcpServerEntry.args, "--extra"] },
+    { ...reg.mcpServerEntry, command: "/bin/other" },
+  ];
+  for (const lookalike of lookalikes) {
+    const p = writeFixtureConfig((cfg) => {
+      cfg.mcp.servers["crew-router"] = lookalike;
+    });
+    const before = readFileSync(p, "utf8");
+    const r = runApply(p);
+    assert.equal(r.status, 1, JSON.stringify(lookalike));
+    assert.ok(r.stderr.includes("refusing to overwrite"), r.stderr);
+    assert.equal(readFileSync(p, "utf8"), before);
+  }
+});

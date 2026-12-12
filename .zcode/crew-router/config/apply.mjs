@@ -5,14 +5,17 @@
 //   node apply.mjs --config <ZCode user config.json> --registration <registration.json> [--check]
 //
 // Adds ONLY:
-//   mcp.servers.crew-router (when absent; an identical existing entry is a no-op)
+//   mcp.servers.crew-router (when absent; an identical existing entry is a no-op;
+//     this relay's own stale entry, our server script run from another checkout,
+//     is replaced in place)
 //   hooks.events.SessionStart and hooks.events.UserPromptSubmit,
 //     one {hooks:[{type:"command",...}]} group per event (when the exact command
 //     is absent; an identical existing command is a no-op)
 //
 // Preserves every unrelated setting and proves it with a post-write self-check.
 // Refuses to run (exit 1) when:
-//   - crew-router is already registered with a different definition
+//   - crew-router is already registered with a definition that is neither the
+//     registration nor recognizably this relay's own
 //   - the same hook command exists with a different timeout
 //   - a hooks section exists with enabled !== true
 //   - the registration file disagrees with the files it points at
@@ -166,12 +169,38 @@ const snapshotOriginalWithoutOurs = (obj, reference) => {
   return copy;
 };
 
-// If mcp.servers must be created, mark for addition; refuse mismatches.
+// Any registration of this relay runs our server script, whatever checkout it
+// lives in. Only such an entry counts as ours; anything else under our server
+// name is foreign and is never touched.
+const RELAY_SERVER_SUFFIX = "/crew-router/src/server.mjs";
+const isOurRelayServer = (entry) =>
+  entry !== null &&
+  typeof entry === "object" &&
+  !Array.isArray(entry) &&
+  entry.type === "stdio" &&
+  entry.command === reg.node &&
+  Array.isArray(entry.args) &&
+  entry.args.length === 1 &&
+  typeof entry.args[0] === "string" &&
+  entry.args[0].endsWith(RELAY_SERVER_SUFFIX) &&
+  (entry.env === undefined ||
+    (entry.env !== null &&
+      typeof entry.env === "object" &&
+      !Array.isArray(entry.env) &&
+      Object.keys(entry.env).every((k) => k.startsWith("CREW_ROUTER_"))));
+
+// If mcp.servers must be created, mark for addition; replace only our own stale
+// entry; refuse anything foreign.
 if (existingServer !== undefined) {
-  if (!deepEqual(existingServer, desiredServer)) {
+  if (deepEqual(existingServer, desiredServer)) {
+    out(`mcp server ${serverName}: already registered identically, no change`);
+  } else if (isOurRelayServer(existingServer)) {
+    plannedCopy.mcp.servers[serverName] = desiredServer;
+    additions.mcpServer = true;
+    out(`mcp server ${serverName}: stale relay entry will be replaced`);
+  } else {
     fail(`mcp.servers.${serverName} is already registered with a different definition; refusing to overwrite it`);
   }
-  out(`mcp server ${serverName}: already registered identically, no change`);
 } else {
   if (mcp === undefined) plannedCopy.mcp = { servers: {} };
   if (plannedCopy.mcp.servers === undefined) plannedCopy.mcp.servers = {};
@@ -193,9 +222,13 @@ if (hooks === undefined) {
 // Prune our own stale hook items from an event's groups (keeping an exact
 // registration match), then append when the exact command is absent. Stale own
 // entries are commands referencing our hook script that differ from the
-// registration, for example the pre-fix env-less commands left in the live
-// config. Another feature's hooks are never touched.
-const isOursHook = (h) => h.type === "command" && typeof h.command === "string" && h.command.includes(reg.files.hookMjs);
+// registration: the pre-fix env-less commands, or our hook script run from
+// another checkout after a re-point. Another feature's hooks are never touched.
+const RELAY_HOOK_SUFFIX = "/crew-router/src/hook.mjs";
+const isOursHook = (h) =>
+  h.type === "command" &&
+  typeof h.command === "string" &&
+  (h.command.includes(reg.files.hookMjs) || h.command.includes(RELAY_HOOK_SUFFIX));
 
 for (const event of ["SessionStart", "UserPromptSubmit"]) {
   const want = reg.hooks[event];

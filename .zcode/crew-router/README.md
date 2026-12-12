@@ -71,12 +71,12 @@ node config/apply.mjs --config ~/.zcode/cli/config.json --registration config/re
 node config/apply.mjs --config ~/.zcode/cli/config.json --registration config/registration.json           # additive write
 ```
 
-The applier refuses to overwrite a differently-defined `crew-router` server, refuses a same-command/different-timeout collision, refuses to flip `hooks.enabled`, and proves with a post-write self-check that no unrelated setting changed. ZCode hook entries carry no env field, so the registered hook commands bake `CREW_ROUTER_STATE_ROOT`, `CREW_ROUTER_ROSTER` and `CREW_ROUTER_BEACON_SESSIONS` into the command string itself; the applier validates that and prunes this relay's own stale hook entries (commands referencing our hook script) while never touching another feature's hooks. New sessions pick the server up at session start; a running session keeps its original MCP set.
+The applier refuses to overwrite a `crew-router` server that is neither the registration nor recognizably this relay's own, refuses a same-command/different-timeout collision, refuses to flip `hooks.enabled`, and proves with a post-write self-check that no unrelated setting changed. ZCode hook entries carry no env field, so the registered hook commands bake `CREW_ROUTER_STATE_ROOT`, `CREW_ROUTER_ROSTER` and `CREW_ROUTER_BEACON_SESSIONS` into the command string itself; the applier validates that, prunes this relay's own stale hook entries (commands referencing our hook script from any checkout) and replaces this relay's own stale `crew-router` server entry (our server script run from another checkout), while never touching another feature's hooks or servers. New sessions pick the server and the hook commands up at session start; a running session keeps the ones it started with, so after a re-point or a hook fix, older sessions keep running the old commands until they are restarted.
 
 Verified live activation receipts belong in this section after PASS, with the exact commands, outputs and hashes observed.
 
 ## Known limits
 
-- `config/registration.json` names absolute paths inside this worktree (`.claude/worktrees/legalfusionapp-v2-crew-mcp-router`). If the worktree disappears before merge, the registration goes stale; the applier recheck will refuse a mismatched re-registration rather than corrupt config.
+- `config/registration.json` names absolute paths inside this checkout (`/Users/marioaldayuz/GitHub/interstellar-zcode`). If the checkout moves, the registration goes stale until it is re-pointed; the applier replaces only this relay's own stale entries and refuses anything else rather than corrupt config.
 - The state root for live traffic is `/Users/marioaldayuz/.wasp-nest/crew-router` (owner-controlled, outside the product repo, not in git).
 - Fixture-level two-workspace proof exists in the test suite; host-level live invocation through a second workspace session is a post-PASS activation step.
