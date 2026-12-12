@@ -205,14 +205,30 @@ const desiredServer = reg.mcpServerEntry;
 const mcp = plannedCopy.mcp;
 const existingServer = mcp?.servers?.[serverName];
 
-// Never drop a roster or beacon the live registration already routes through
+// Never change a roster or beacon the live registration already routes through
 // unless a flag said so: losing role routing silently is worse than stopping.
+// The live value is read from the server entry and, for a config that holds the
+// relay's hooks but no server, from the relay's own hook commands.
+const liveRelayHookCommands = ["SessionStart", "UserPromptSubmit"].flatMap((event) =>
+  (plannedCopy.hooks?.events?.[event] || []).flatMap((group) => (Array.isArray(group?.hooks) ? group.hooks : [])),
+)
+  .map((item) => (typeof item?.command === "string" ? item.command : ""))
+  .filter((command) => command.includes("/crew-router/src/hook.mjs"));
+const liveOptional = (key) => {
+  const fromServer = existingServer?.env?.[key];
+  if (typeof fromServer === "string") return fromServer;
+  for (const command of liveRelayHookCommands) {
+    const found = new RegExp(`${key}="([^"]*)"`).exec(command);
+    if (found) return found[1];
+  }
+  return undefined;
+};
 for (const [flag, key] of [
   ["roster", "CREW_ROUTER_ROSTER"],
   ["beacon", "CREW_ROUTER_BEACON_SESSIONS"],
 ]) {
-  const live = existingServer?.env?.[key];
-  if (typeof live === "string" && reg.mcpServerEntry.env[key] === undefined && opts[flag] === undefined) {
+  const live = liveOptional(key);
+  if (typeof live === "string" && live !== reg.mcpServerEntry.env[key] && opts[flag] === undefined) {
     fail(`the live registration sets ${key}=${live}; pass --${flag} <path> to keep it or --no-${flag} to drop it`);
   }
 }
