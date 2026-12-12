@@ -1,0 +1,29 @@
+{
+  "name": "crew-router",
+  "node": "/opt/homebrew/bin/node",
+  "stateRoot": "/Users/marioaldayuz/.wasp-nest/crew-router",
+  "files": {
+    "serverMjs": "/Users/marioaldayuz/GitHub/legalfusionapp-v2/.claude/worktrees/legalfusionapp-v2-crew-mcp-router/.zcode/crew-router/src/server.mjs",
+    "hookMjs": "/Users/marioaldayuz/GitHub/legalfusionapp-v2/.claude/worktrees/legalfusionapp-v2-crew-mcp-router/.zcode/crew-router/src/hook.mjs"
+  },
+  "mcpServerEntry": {
+    "type": "stdio",
+    "command": "/opt/homebrew/bin/node",
+    "args": ["/Users/marioaldayuz/GitHub/legalfusionapp-v2/.claude/worktrees/legalfusionapp-v2-crew-mcp-router/.zcode/crew-router/src/server.mjs"],
+    "env": {
+      "CREW_ROUTER_STATE_ROOT": "/Users/marioaldayuz/.wasp-nest/crew-router",
+      "CREW_ROUTER_ROSTER": "/Users/marioaldayuz/.wasp-nest/interstellar-coding/efforts/legalfusionapp-v2-crew-2026-12-12/crew/roster.md",
+      "CREW_ROUTER_BEACON_SESSIONS": "/Users/marioaldayuz/.wasp-nest/beacon/sessions"
+    }
+  },
+  "hooks": {
+    "SessionStart": {
+      "command": "CREW_ROUTER_STATE_ROOT=\"/Users/marioaldayuz/.wasp-nest/crew-router\" CREW_ROUTER_ROSTER=\"/Users/marioaldayuz/.wasp-nest/interstellar-coding/efforts/legalfusionapp-v2-crew-2026-12-12/crew/roster.md\" CREW_ROUTER_BEACON_SESSIONS=\"/Users/marioaldayuz/.wasp-nest/beacon/sessions\" /opt/homebrew/bin/node \"/Users/marioaldayuz/GitHub/legalfusionapp-v2/.claude/worktrees/legalfusionapp-v2-crew-mcp-router/.zcode/crew-router/src/hook.mjs\" SessionStart",
+      "timeout": 10
+    },
+    "UserPromptSubmit": {
+      "command": "CREW_ROUTER_STATE_ROOT=\"/Users/marioaldayuz/.wasp-nest/crew-router\" CREW_ROUTER_ROSTER=\"/Users/marioaldayuz/.wasp-nest/interstellar-coding/efforts/legalfusionapp-v2-crew-2026-12-12/crew/roster.md\" CREW_ROUTER_BEACON_SESSIONS=\"/Users/marioaldayuz/.wasp-nest/beacon/sessions\" /opt/homebrew/bin/node \"/Users/marioaldayuz/GitHub/legalfusionapp-v2/.claude/worktrees/legalfusionapp-v2-crew-mcp-router/.zcode/crew-router/src/hook.mjs\" UserPromptSubmit",
+      "timeout": 10
+    }
+  }
+}
