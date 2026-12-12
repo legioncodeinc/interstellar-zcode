@@ -1,16 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { CONFIG_DIR, CREW_DIR } from "./helpers.mjs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { delimiter, join, relative } from "node:path";
+import { CREW_DIR } from "./helpers.mjs";
+import { buildRegistration, nodeOnPath } from "../config/registration.mjs";
 
 const APPLY = join(CREW_DIR, "config", "apply.mjs");
-const REG = join(CONFIG_DIR, "registration.json");
 
-const runApply = (configPath, extra = []) =>
-  spawnSync(process.execPath, [APPLY, "--config", configPath, "--registration", REG, ...extra], {
+// Every apply runs with the optional settings pinned, so what the tests expect
+// does not depend on the machine running them.
+const OPTS = { stateRoot: join(tmpdir(), "crew-router-config-test-state"), roster: null, beacon: null };
+const PINNED = ["--state-root", OPTS.stateRoot, "--no-roster", "--no-beacon"];
+const registration = () => buildRegistration(OPTS);
+
+const runApply = (configPath, extra = [], pinned = PINNED) =>
+  spawnSync(process.execPath, [APPLY, "--config", configPath, ...pinned, ...extra], {
     encoding: "utf8",
     timeout: 20000,
   });
@@ -22,7 +28,7 @@ function baseConfig() {
     mcp: {
       servers: {
         Littlebird: { type: "http" },
-        supabase: { type: "stdio", command: "/bin/node", args: ["-y", "supabase"], env: { SECRET: "tok_private" } },
+        supabase: { type: "stdio", command: "/bin/node", args: ["-y", "supabase"], env: { SECRET: "placeholder-not-a-secret" } },
       },
     },
     hooks: {
@@ -64,7 +70,7 @@ test("apply is additive and preserves every unrelated setting", () => {
 
   assert.deepEqual(after.mcp.servers.Littlebird, original.mcp.servers.Littlebird);
   assert.deepEqual(after.mcp.servers.supabase, original.mcp.servers.supabase);
-  const reg = JSON.parse(readFileSync(REG, "utf8"));
+  const reg = registration();
   assert.deepEqual(after.mcp.servers["crew-router"], reg.mcpServerEntry);
 
   assert.equal(after.hooks.events.SessionStart.length, 2);
@@ -103,7 +109,7 @@ test("refuses to overwrite an existing different crew-router server entry", () =
 });
 
 test("refuses an identical command registered with a different timeout", () => {
-  const reg = JSON.parse(readFileSync(REG, "utf8"));
+  const reg = registration();
   const p = writeFixtureConfig((cfg) => {
     cfg.hooks.events.SessionStart = [
       ...cfg.hooks.events.SessionStart,
@@ -118,7 +124,7 @@ test("refuses an identical command registered with a different timeout", () => {
 });
 
 test("prunes this relay's own stale hook command and registers the corrected one", () => {
-  const reg = JSON.parse(readFileSync(REG, "utf8"));
+  const reg = registration();
   const staleCommand = `${reg.node} "${reg.files.hookMjs}" SessionStart`;
   const p = writeFixtureConfig((cfg) => {
     cfg.hooks.events.SessionStart = [
@@ -152,7 +158,7 @@ test("refuses when a hooks section exists with enabled !== true", () => {
 });
 
 test("re-points the live registration: replaces this relay's own stale server entry and stale hooks from another checkout", () => {
-  const reg = JSON.parse(readFileSync(REG, "utf8"));
+  const reg = registration();
   const oldDir = "/old/checkout/.zcode/crew-router";
   const toOldCheckout = (s) =>
     s.replace(reg.files.serverMjs, `${oldDir}/src/server.mjs`).replace(reg.files.hookMjs, `${oldDir}/src/hook.mjs`);
@@ -198,11 +204,14 @@ test("re-points the live registration: replaces this relay's own stale server en
 });
 
 test("still refuses a crew-router server that is not exactly this relay", () => {
-  const reg = JSON.parse(readFileSync(REG, "utf8"));
+  const reg = registration();
   const lookalikes = [
     { ...reg.mcpServerEntry, env: { ...reg.mcpServerEntry.env, UNRELATED_TOKEN: "x" } },
     { ...reg.mcpServerEntry, args: [...reg.mcpServerEntry.args, "--extra"] },
-    { ...reg.mcpServerEntry, command: "/bin/other" },
+    { ...reg.mcpServerEntry, args: ["crew-router/src/server.mjs"] },
+    { ...reg.mcpServerEntry, args: [reg.files.serverMjs.replace("/crew-router/src/server.mjs", "/other-tool/src/server.mjs")] },
+    { ...reg.mcpServerEntry, command: "" },
+    { type: "http", url: "https://example.invalid/mcp" },
   ];
   for (const lookalike of lookalikes) {
     const p = writeFixtureConfig((cfg) => {
@@ -214,4 +223,120 @@ test("still refuses a crew-router server that is not exactly this relay", () => 
     assert.ok(r.stderr.includes("refusing to overwrite"), r.stderr);
     assert.equal(readFileSync(p, "utf8"), before);
   }
+});
+
+test("the registration is built from this checkout and the user's home", () => {
+  const r = buildRegistration();
+  assert.equal(r.name, "crew-router");
+  assert.equal(r.node, nodeOnPath());
+  assert.equal(r.files.serverMjs, join(CREW_DIR, "src", "server.mjs"));
+  assert.equal(r.files.hookMjs, join(CREW_DIR, "src", "hook.mjs"));
+  assert.equal(r.stateRoot, join(homedir(), ".wasp-nest", "crew-router"));
+  assert.deepEqual(r.mcpServerEntry.env, { CREW_ROUTER_STATE_ROOT: r.stateRoot }, "no roster or beacon unless given");
+  assert.equal(r.mcpServerEntry.command, r.node);
+  assert.equal(r.mcpServerEntry.args[0], r.files.serverMjs);
+  for (const event of ["SessionStart", "UserPromptSubmit"]) {
+    assert.equal(r.hooks[event].command, `CREW_ROUTER_STATE_ROOT="${r.stateRoot}" ${r.node} "${r.files.hookMjs}" ${event}`);
+    assert.equal(r.hooks[event].timeout, 10);
+  }
+
+  const full = buildRegistration({ roster: "/tmp/roster.md", beacon: "/tmp/beacon" });
+  assert.deepEqual(full.mcpServerEntry.env, {
+    CREW_ROUTER_STATE_ROOT: full.stateRoot,
+    CREW_ROUTER_ROSTER: "/tmp/roster.md",
+    CREW_ROUTER_BEACON_SESSIONS: "/tmp/beacon",
+  });
+  assert.ok(
+    full.hooks.SessionStart.command.startsWith(
+      `CREW_ROUTER_STATE_ROOT="${full.stateRoot}" CREW_ROUTER_ROSTER="/tmp/roster.md" CREW_ROUTER_BEACON_SESSIONS="/tmp/beacon" `,
+    ),
+  );
+});
+
+test("no file in the relay commits a path from one particular machine", () => {
+  const offenders = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(?:mjs|md|json)$/.test(entry.name)) {
+        const text = readFileSync(path, "utf8");
+        if (/(?:^|[\s"'(=])\/(?:Users|home)\/[A-Za-z0-9._-]+/.test(text) || /\/opt\/homebrew\//.test(text)) {
+          offenders.push(relative(CREW_DIR, path));
+        }
+      }
+    }
+  };
+  walk(CREW_DIR);
+  assert.deepEqual(offenders, [], `a machine-specific path is committed in: ${offenders.join(", ")}`);
+});
+
+test("refuses to drop a roster the live registration routes through, unless told", () => {
+  const dir = mkdtempSync(join(tmpdir(), "crew-router-roster-"));
+  const roster = join(dir, "roster.md");
+  writeFileSync(roster, "# Crew roster: fixture\n");
+  const live = buildRegistration({ ...OPTS, roster });
+  const withLive = (cfg) => {
+    cfg.mcp.servers["crew-router"] = live.mcpServerEntry;
+    cfg.hooks.events.UserPromptSubmit = [{ hooks: [{ type: "command", command: live.hooks.UserPromptSubmit.command, timeout: 10 }] }];
+    cfg.hooks.events.SessionStart.push({
+      hooks: [{ type: "command", command: live.hooks.SessionStart.command, timeout: 10 }],
+    });
+  };
+  const noRosterFlag = ["--state-root", OPTS.stateRoot, "--no-beacon"];
+
+  const p = writeFixtureConfig(withLive);
+  const before = readFileSync(p, "utf8");
+  const refused = runApply(p, [], noRosterFlag);
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.ok(refused.stderr.includes("CREW_ROUTER_ROSTER") && refused.stderr.includes("--roster"), refused.stderr);
+  assert.equal(readFileSync(p, "utf8"), before, "a refused run must not touch the file");
+
+  const kept = runApply(p, ["--roster", roster], noRosterFlag);
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.ok(kept.stdout.includes("no change needed"), kept.stdout);
+  assert.equal(readFileSync(p, "utf8"), before);
+
+  const dropped = runApply(p, ["--no-roster"], noRosterFlag);
+  assert.equal(dropped.status, 0, dropped.stderr);
+  assert.equal(JSON.parse(readFileSync(p, "utf8")).mcp.servers["crew-router"].env.CREW_ROUTER_ROSTER, undefined);
+});
+
+test("the flags end up in what is written, and a missing roster file is refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "crew-router-opts-"));
+  const roster = join(dir, "roster.md");
+  const beacon = join(dir, "beacon");
+  const stateRoot = join(dir, "state");
+  mkdirSync(beacon);
+  writeFileSync(roster, "# Crew roster: fixture\n");
+  const p = writeFixtureConfig();
+  const r = runApply(p, ["--roster", roster, "--beacon", beacon, "--state-root", stateRoot]);
+  assert.equal(r.status, 0, r.stderr);
+  const after = JSON.parse(readFileSync(p, "utf8"));
+  assert.deepEqual(after.mcp.servers["crew-router"], buildRegistration({ stateRoot, roster, beacon }).mcpServerEntry);
+  assert.ok(r.stdout.includes(`resolved roster: ${roster}`), r.stdout);
+
+  const missing = runApply(writeFixtureConfig(), ["--roster", join(dir, "absent.md")]);
+  assert.equal(missing.status, 1);
+  assert.ok(missing.stderr.includes("CREW_ROUTER_ROSTER"), missing.stderr);
+});
+
+test("the relay's own entry is refreshed when it was registered with another node binary", () => {
+  const p = writeFixtureConfig((cfg) => {
+    cfg.mcp.servers["crew-router"] = { ...registration().mcpServerEntry, command: "/old/node/bin/node" };
+  });
+  const r = runApply(p);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.stdout.includes("stale relay entry will be replaced"), r.stdout);
+  assert.deepEqual(JSON.parse(readFileSync(p, "utf8")).mcp.servers["crew-router"], registration().mcpServerEntry);
+});
+
+test("node defaults to the first executable node on PATH, else the running node", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "crew-router-node-"));
+  const first = join(dir, "node");
+  writeFileSync(first, "#!/bin/sh\n");
+  chmodSync(first, 0o755);
+  assert.equal(nodeOnPath({ PATH: `${dir}${delimiter}:/usr/bin` }), first);
+  assert.equal(nodeOnPath({ PATH: "/definitely/not/here" }), process.execPath);
+  assert.equal(nodeOnPath({ PATH: "" }), process.execPath);
 });

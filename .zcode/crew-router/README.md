@@ -24,7 +24,7 @@ caller session                     target session
 - `src/server.mjs`: stdio MCP server. Newline-delimited JSON-RPC 2.0, `initialize` / `ping` / `tools/list` / `tools/call`. Logs to stderr only, clean exit on stdin close, no network.
 - `src/hook.mjs`: ZCode hook for the two supported events. Registers the current session in the relay registry (heartbeat), delivers up to 5 pending messages (8000 char budget) for this exact session as `additionalContext`, then marks exactly that batch delivered. Fail-open: any error prints `{}` and exits 0.
 - `src/store.mjs`: all routing rules and state operations. `src/constants.mjs`: every limit and whitelist in one place.
-- `config/registration.json`: the exact user-scope additions for `~/.zcode/cli/config.json` (this machine's absolute paths). `config/apply.mjs`: the additive applier, with `--check` mode and a post-write preservation self-check.
+- `config/registration.mjs`: builds the user-scope additions for `~/.zcode/cli/config.json` at apply time, from this checkout's own location and the current user's home. Nothing machine-specific is committed. `config/apply.mjs`: the additive applier, with `--check` mode and a post-write preservation self-check.
 
 ## What the "route" tool accepts
 
@@ -60,23 +60,26 @@ Schema violations and unknown tools answer JSON-RPC `-32602`; unknown methods `-
 node --test tests/*.test.mjs
 ```
 
-Covers: handshake and version negotiation; tools/list contract; happy-path routing through the roster; idempotent replay, conflict by key across targets and senders; schema and pattern rejection (including traversal-shaped strings); unknown targets and unclaimed roles; registry-verified targeting; exact-recipient isolation; mailbox and store caps; symlink rejection on read and write paths; hook delivery exactly-once, repeated events, carryover, batch and byte budgets, corrupt entry skipping, symlink entry skipping, fail-open on bad payloads and oversized stdin; two-workspace isolation (alpha and beta payloads share one state root with exact-recipient separation); additive config application preserving unrelated settings, idempotent no-op, refusals on mismatch, timeout collision, disabled hooks; mode preservation. Latest run: 39 tests, 39 pass, 0 fail.
+Covers: handshake and version negotiation; tools/list contract; happy-path routing through the roster; idempotent replay, conflict by key across targets and senders; schema and pattern rejection (including traversal-shaped strings); unknown targets and unclaimed roles; registry-verified targeting; exact-recipient isolation; mailbox and store caps; symlink rejection on read and write paths; hook delivery exactly-once, repeated events, carryover, batch and byte budgets, corrupt entry skipping, symlink entry skipping, fail-open on bad payloads and oversized stdin; two-workspace isolation (alpha and beta payloads share one state root with exact-recipient separation); additive config application preserving unrelated settings, idempotent no-op, refusals on mismatch, timeout collision, disabled hooks; mode preservation; a registration built from the checkout and the user's home with no machine-specific path committed (one test fails if such a path ever appears); the roster and beacon flags, the refusal to drop one the live registration already uses, a missing roster file, a relay entry registered with another node binary, and node resolved from PATH. Latest run: 49 tests, 49 pass, 0 fail.
 
 ## Local activation (only after MURPH PASS, only what the owner authorized)
 
-The registration is user-scope per the owner's confirmed scope: all local ZCode sessions on this machine, including non-crew sessions.
+The registration is user-scope: it applies to all local ZCode sessions, including non-crew ones.
 
 ```
-node config/apply.mjs --config ~/.zcode/cli/config.json --registration config/registration.json --check   # plan only
-node config/apply.mjs --config ~/.zcode/cli/config.json --registration config/registration.json           # additive write
+node config/apply.mjs --config ~/.zcode/cli/config.json --check                     # plan only, writes nothing
+node config/apply.mjs --config ~/.zcode/cli/config.json                             # additive write
+node config/apply.mjs --config ~/.zcode/cli/config.json --roster <crew roster.md>   # also route by crew role
 ```
 
-The applier refuses to overwrite a `crew-router` server that is neither the registration nor recognizably this relay's own, refuses a same-command/different-timeout collision, refuses to flip `hooks.enabled`, and proves with a post-write self-check that no unrelated setting changed. ZCode hook entries carry no env field, so the registered hook commands bake `CREW_ROUTER_STATE_ROOT`, `CREW_ROUTER_ROSTER` and `CREW_ROUTER_BEACON_SESSIONS` into the command string itself; the applier validates that, prunes this relay's own stale hook entries (commands referencing our hook script from any checkout) and replaces this relay's own stale `crew-router` server entry (our server script run from another checkout), while never touching another feature's hooks or servers. New sessions pick the server and the hook commands up at session start; a running session keeps the ones it started with, so after a re-point or a hook fix, older sessions keep running the old commands until they are restarted.
+It works from any checkout, by any user. The relay's files come from the checkout the script lives in, the node binary from the one running it, and the state root defaults to `~/.wasp-nest/crew-router`. Role routing through a crew roster (`--roster`) and target lookup through a beacon registry (`--beacon`, or the user's `~/.wasp-nest/beacon/sessions` when it exists) are opt-in; without them, targets are exact session ids. `--state-root` and `--node` override the other two defaults, and `--no-roster` or `--no-beacon` drop the matching setting.
+
+The applier refuses to overwrite a `crew-router` server that is neither the registration nor recognizably this relay's own, refuses a same-command/different-timeout collision, refuses to flip `hooks.enabled`, refuses to drop a roster or beacon the live registration already routes through unless a flag says so, and proves with a post-write self-check that no unrelated setting changed. ZCode hook entries carry no env field, so the registered hook commands bake `CREW_ROUTER_STATE_ROOT`, `CREW_ROUTER_ROSTER` and `CREW_ROUTER_BEACON_SESSIONS` into the command string itself; the applier validates that, prunes this relay's own stale hook entries (commands referencing our hook script from any checkout) and replaces this relay's own stale `crew-router` server entry (our server script run from another checkout), while never touching another feature's hooks or servers. New sessions pick the server and the hook commands up at session start; a running session keeps the ones it started with, so after a re-point or a hook fix, older sessions keep running the old commands until they are restarted.
 
 Verified live activation receipts belong in this section after PASS, with the exact commands, outputs and hashes observed.
 
 ## Known limits
 
-- `config/registration.json` names absolute paths inside this checkout (`/Users/marioaldayuz/GitHub/interstellar-zcode`). If the checkout moves, the registration goes stale until it is re-pointed; the applier replaces only this relay's own stale entries and refuses anything else rather than corrupt config.
-- The state root for live traffic is `/Users/marioaldayuz/.wasp-nest/crew-router` (owner-controlled, outside the product repo, not in git).
+- The live registration names absolute paths, because ZCode needs them, but they are generated at apply time and never committed. If the checkout moves, run the applier again from the new location: it replaces only this relay's own stale entries and refuses anything else rather than corrupt config.
+- The state root for live traffic defaults to `~/.wasp-nest/crew-router` (outside the repository, not in git).
 - Fixture-level two-workspace proof exists in the test suite; host-level live invocation through a second workspace session is a post-PASS activation step.

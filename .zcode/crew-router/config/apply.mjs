@@ -2,7 +2,17 @@
 // Additive user-scope registration applier for the crew-router relay.
 //
 // Usage:
-//   node apply.mjs --config <ZCode user config.json> --registration <registration.json> [--check]
+//   node apply.mjs --config <ZCode user config.json> [options] [--check]
+//
+// Options. Everything else is derived from this checkout and the current user,
+// so nothing machine-specific has to be committed:
+//   --roster <crew roster.md>   route by crew role through that roster
+//   --no-roster                 register without a roster (exact session ids only)
+//   --beacon <sessions dir>     also verify targets against a beacon registry
+//   --no-beacon                 register without one (default: the user's
+//                               ~/.wasp-nest/beacon/sessions when it exists)
+//   --state-root <dir>          default ~/.wasp-nest/crew-router
+//   --node <binary>             default: the first node on your PATH
 //
 // Adds ONLY:
 //   mcp.servers.crew-router (when absent; an identical existing entry is a no-op;
@@ -18,13 +28,19 @@
 //     registration nor recognizably this relay's own
 //   - the same hook command exists with a different timeout
 //   - a hooks section exists with enabled !== true
-//   - the registration file disagrees with the files it points at
+//   - the resolved registration points at a missing or unreadable file
+//   - the live registration routes through a roster or beacon that this run
+//     would drop, and no flag said to drop it
 //   - the preservation self-check fails after writing
 //
 // --check prints the planned additions and writes nothing.
 
 import { accessSync, constants as fsConstants, existsSync, openSync, readFileSync, renameSync, statSync, fsyncSync, writeSync, closeSync, unlinkSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { buildRegistration, DEFAULT_BEACON_DIR } from "./registration.mjs";
+
+const USAGE =
+  "usage: node apply.mjs --config <config.json> [--roster <crew roster.md> | --no-roster] [--beacon <sessions dir> | --no-beacon] [--state-root <dir>] [--node <binary>] [--check]";
 
 const out = (line) => process.stdout.write(`${line}\n`);
 const fail = (msg) => {
@@ -34,16 +50,26 @@ const fail = (msg) => {
 
 function parseArgv(argv) {
   const opts = { check: false };
-  for (let i = 2; i < argv.length; i += 1) {
+  let i = 2;
+  // Paths are resolved against the working directory, so relative paths work.
+  const value = (flag) => {
+    const v = argv[++i];
+    if (v === undefined || v.startsWith("--")) fail(`${flag} needs a value`);
+    return resolve(v);
+  };
+  for (; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === "--check") opts.check = true;
-    else if (a === "--config") opts.config = argv[++i];
-    else if (a === "--registration") opts.registration = argv[++i];
+    else if (a === "--config") opts.config = value("--config");
+    else if (a === "--node") opts.node = value("--node");
+    else if (a === "--state-root") opts.stateRoot = value("--state-root");
+    else if (a === "--roster") opts.roster = value("--roster");
+    else if (a === "--no-roster") opts.roster = null;
+    else if (a === "--beacon") opts.beacon = value("--beacon");
+    else if (a === "--no-beacon") opts.beacon = null;
     else fail(`unknown argument: ${a}`);
   }
-  if (!opts.config || !opts.registration) {
-    fail("usage: node apply.mjs --config <config.json> --registration <registration.json> [--check]");
-  }
+  if (!opts.config) fail(USAGE);
   return opts;
 }
 
@@ -69,8 +95,33 @@ function readFileJSON(path) {
   }
 }
 
-const { config: configPath, registration: registrationPath, check } = parseArgv(process.argv);
-const reg = readFileJSON(registrationPath);
+const opts = parseArgv(process.argv);
+const { config: configPath, check } = opts;
+
+// The beacon registry is used when the user has one. A directory that does not
+// exist means "none", not an error.
+const isDirectory = (p) => {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+};
+const reg = buildRegistration({
+  node: opts.node,
+  stateRoot: opts.stateRoot,
+  roster: opts.roster === undefined ? null : opts.roster,
+  beacon: opts.beacon !== undefined ? opts.beacon : isDirectory(DEFAULT_BEACON_DIR) ? DEFAULT_BEACON_DIR : null,
+});
+for (const [key, value] of [
+  ["relay", dirname(reg.files.serverMjs)],
+  ["node", reg.node],
+  ["stateRoot", reg.stateRoot],
+  ["roster", reg.mcpServerEntry.env.CREW_ROUTER_ROSTER || "(none)"],
+  ["beacon", reg.mcpServerEntry.env.CREW_ROUTER_BEACON_SESSIONS || "(none)"],
+]) {
+  out(`resolved ${key}: ${value}`);
+}
 
 // ---- validate the registration against the files it names ----------------
 
@@ -101,6 +152,17 @@ for (const p of [reg.files.serverMjs, reg.files.hookMjs]) {
     accessSync(p, fsConstants.R_OK);
   } catch {
     fail(`registration points at a missing or unreadable file: ${p}`);
+  }
+}
+for (const [key, p] of [
+  ["CREW_ROUTER_ROSTER", reg.mcpServerEntry.env.CREW_ROUTER_ROSTER],
+  ["CREW_ROUTER_BEACON_SESSIONS", reg.mcpServerEntry.env.CREW_ROUTER_BEACON_SESSIONS],
+]) {
+  if (p === undefined) continue;
+  try {
+    accessSync(p, fsConstants.R_OK);
+  } catch {
+    fail(`registration ${key} points at a missing or unreadable path: ${p}`);
   }
 }
 if (reg.mcpServerEntry.command !== reg.node) {
@@ -137,6 +199,18 @@ const serverName = reg.name;
 const desiredServer = reg.mcpServerEntry;
 const mcp = plannedCopy.mcp;
 const existingServer = mcp?.servers?.[serverName];
+
+// Never drop a roster or beacon the live registration already routes through
+// unless a flag said so: losing role routing silently is worse than stopping.
+for (const [flag, key] of [
+  ["roster", "CREW_ROUTER_ROSTER"],
+  ["beacon", "CREW_ROUTER_BEACON_SESSIONS"],
+]) {
+  const live = existingServer?.env?.[key];
+  if (typeof live === "string" && reg.mcpServerEntry.env[key] === undefined && opts[flag] === undefined) {
+    fail(`the live registration sets ${key}=${live}; pass --${flag} <path> to keep it or --no-${flag} to drop it`);
+  }
+}
 const additions = { mcpServer: false, hookEvents: [] };
 
 // Removes exactly our additions from a config snapshot. `reference` decides the
@@ -170,15 +244,18 @@ const snapshotOriginalWithoutOurs = (obj, reference) => {
 };
 
 // Any registration of this relay runs our server script, whatever checkout it
-// lives in. Only such an entry counts as ours; anything else under our server
-// name is foreign and is never touched.
+// lives in and whatever node launches it. The interpreter is not part of the
+// relay's identity: an entry registered with a node binary that has since
+// moved is still ours and gets refreshed. Only such an entry counts as ours;
+// anything else under our server name is foreign and is never touched.
 const RELAY_SERVER_SUFFIX = "/crew-router/src/server.mjs";
 const isOurRelayServer = (entry) =>
   entry !== null &&
   typeof entry === "object" &&
   !Array.isArray(entry) &&
   entry.type === "stdio" &&
-  entry.command === reg.node &&
+  typeof entry.command === "string" &&
+  entry.command !== "" &&
   Array.isArray(entry.args) &&
   entry.args.length === 1 &&
   typeof entry.args[0] === "string" &&
