@@ -62,7 +62,7 @@ To update later: edit the source, bump the version in `.zcode-plugin/plugin.json
 
 ## What has been checked
 
-- 114 copied files are byte-identical to the installed 3.2.0. The only new files are the manifest, `hooks/hooks.json` and this README.
+- 114 copied files are byte-identical to the installed 3.2.0. The only new files are the manifest, `hooks/hooks.json`, this README and `assets/icon.png`.
 - The plugin-creator file check (manifest JSON, declared resources exist, paths stay inside the plugin, no leftover placeholders) reports 0 errors.
 - ZCode's own validator accepts the manifest: `zcode plugins validate` (CLI 0.18.4, the one bundled with the app) printed "Plugin manifest is valid".
 - ZCode's own marketplace helper accepts the catalog under its fixed name and keeps every catalog field.
