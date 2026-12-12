@@ -1,5 +1,9 @@
 # interstellar-zcode
 
+<img src="assets/icon.png" alt="Legion Code Inc." width="64" height="64">
+
+Version 0.1.1.
+
 The Interstellar Coding crew, packaged for ZCode. Same crew as the `interstellar-coding` plugin (TARS, KIPP, CASE, LADY, MOON, OWEL, COOP, MURPH, RANGER, BRAND), same skills, commands and agents, copied unchanged from version 3.2.0. What is new is the wiring: a ZCode manifest, and a hook file that only names events this host actually has.
 
 ## Why this exists
@@ -12,6 +16,7 @@ The `interstellar-coding` plugin ships hooks written for Claude Code: seven even
 |---|---|---|
 | `.zcode-plugin/plugin.json` | ZCode manifest: skills, commands, agents, hooks | new |
 | `hooks/hooks.json` | Three hooks, on supported events only | new |
+| `assets/icon.png` | The Legion logo, 512px. The catalog points at the public copy of the same file in the `legioncodeinc/brands` repo | new |
 | `hooks/crew-hook.mjs`, `hooks/lib/interstellar-env.mjs` | The crew hook and its one helper | unchanged from 3.2.0 |
 | `skills/` | 22 skills: `crew-protocol`, the role guides, the command sources | unchanged |
 | `commands/` | 11 commands: `/interstellar`, `/coop`, `/murph`, `/doctor` and the rest | unchanged |
@@ -39,10 +44,16 @@ Not declared, because ZCode has no such event: `PreCompact`, `UserPromptExpansio
 ## Install (manual, local marketplace)
 
 1. In ZCode, open **Plugin Marketplace**, click **Add**, then **Add Plugin Marketplace**, paste the path of this repo's `plugins` directory (the one holding `marketplace.json`), and add it.
-2. Under **Personal**, open `dev-interstellar-zcode`, pick `interstellar-zcode`, and click **Install**. The marketplace name is fixed in `plugins/marketplace.json`, so it is the same on every machine and for every user.
+2. Under **Personal**, open `dev-interstellar-zcode`, pick `interstellar-zcode`, and click **Install**. The details should show version 0.1.1, the name "Interstellar Coding for ZCode" and the Legion logo. The marketplace name is fixed in `plugins/marketplace.json`, so it is the same on every machine and for every user.
 3. Leave `interstellar-coding@wasp-nest` enabled. This plugin is an overlay on it, not a replacement: the copied content still names the old plugin in 9 files (22 mentions), so disabling it leaves those references stale. With both enabled you get the same skills under two namespaces, the same agents twice, and these three hooks running twice until the hand-wired copies in `~/.zcode/cli/config.json` come out.
 
 Installed plugins are managed afterwards in **Settings**, under plugins.
+
+## Try it in a new task
+
+Start a new task after installing (old tasks keep the earlier capability list) and send: `Run /interstellar and tell me which crew roles are live.` Expected: the session takes the TARS role and lists the crew roles it started. A second one for the contrarian: `Run /case: is this plan over-engineered for a one-person repo?`
+
+To update later: edit the source, bump the version in `.zcode-plugin/plugin.json` and in `plugins/marketplace.json`, then in the marketplace page open **Marketplace Sources**, refresh `dev-interstellar-zcode`, and click **Update** on the plugin.
 
 ## Requirements
 
@@ -53,12 +64,15 @@ Installed plugins are managed afterwards in **Settings**, under plugins.
 
 - 114 copied files are byte-identical to the installed 3.2.0. The only new files are the manifest, `hooks/hooks.json` and this README.
 - The plugin-creator file check (manifest JSON, declared resources exist, paths stay inside the plugin, no leftover placeholders) reports 0 errors.
+- ZCode's own validator accepts the manifest: `zcode plugins validate` (CLI 0.18.4, the one bundled with the app) printed "Plugin manifest is valid".
+- ZCode's own marketplace helper accepts the catalog under its fixed name and keeps every catalog field.
+- Not done: a real install, and a hook fired through the plugin path by the ZCode runner. Both need the ZCode app.
 - The hook was run by hand from this location, as registered, against a throwaway home: `/kipp` recorded the role, session start brought the role back, an edit to `ledger.jsonl` was denied, an edit to any other file and an ordinary prompt changed nothing, and malformed input failed open. Every run exited 0.
 - Not done: `zcode plugins validate`, and a real install. Both need the ZCode app.
 
 ## Known gaps
 
-- Not validated by the host yet. The file checks pass. `zcode plugins validate` and a real install have not been run.
+- Not installed yet. The manifest passes ZCode's validator, but a real install, and hooks firing through the plugin path, are unproven until you install.
 - `agents` in the manifest: one ZCode guide lists the field as executed, another as recorded only. The crew's agents do load on this host today through the compatibility manifest.
 - Not standalone yet. Everything copied from 3.2.0 is unchanged, so it still names `interstellar-coding`. The hook's session-start hint says `interstellar-coding:crew-kipp-stinger`, the hook recognizes `/kipp` and `interstellar-coding:kipp` but not `interstellar-zcode:kipp`, and it matches crew agents only under the old name. Type the short commands. Making it standalone is a small, separate change: one constant in the hook, and two `/interstellar-coding:owel` references in the commands.
 - The crew-router relay is not registered by this plugin. It runs from `.zcode/crew-router` in this repo. To register it, once per machine, run `node .zcode/crew-router/config/apply.mjs --config ~/.zcode/cli/config.json` from the repo root; it derives every path from the checkout and the current user, so nothing machine-specific is committed. If that config already routes roles through a roster or a beacon registry, the applier stops and names the flag to keep or drop it. See `.zcode/crew-router/README.md` for the options.
