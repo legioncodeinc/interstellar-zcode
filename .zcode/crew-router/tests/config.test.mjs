@@ -439,3 +439,50 @@ test("the safeguard also covers a config holding only the relay's hooks, and a c
   assert.ok(!kept.stdout.includes("stale relay entry will be replaced"), kept.stdout);
   assert.deepEqual(JSON.parse(readFileSync(withCustom, "utf8")).mcp.servers["crew-router"], custom.mcpServerEntry);
 });
+
+test("registers into a config that has no hooks section or no mcp section", () => {
+  const shapes = [
+    ["empty object", {}],
+    ["mcp only, no hooks key", { mcp: { servers: { Littlebird: { type: "http" } } } }],
+    ["hooks only, no mcp key", { hooks: { enabled: true, events: { PreToolUse: [] } } }],
+    ["neither key, other settings present", { plugins: { enabledPlugins: { "some-market": true } }, command: { disabled: {} } }],
+    ["mcp with no servers key", { mcp: {} }],
+    ["hooks with no events key", { hooks: { enabled: true } }],
+  ];
+  for (const [label, cfg] of shapes) {
+    const dir = mkdtempSync(join(tmpdir(), "crew-router-shape-"));
+    const p = join(dir, "config.json");
+    writeFileSync(p, JSON.stringify(cfg, null, 2));
+    const r = runApply(p);
+    assert.equal(r.status, 0, `${label}: ${r.stderr}`);
+    assert.ok(r.stdout.includes("unrelated settings preserved"), `${label}: ${r.stdout}`);
+    const after = JSON.parse(readFileSync(p, "utf8"));
+
+    assert.deepEqual(after.mcp.servers["crew-router"], registration().mcpServerEntry, label);
+    const flat = (groups) => (groups || []).flatMap((g) => g.hooks || []);
+    for (const event of ["SessionStart", "UserPromptSubmit"]) {
+      const relayHooks = flat(after.hooks.events[event]).filter((h) => h.command.includes("/crew-router/src/hook.mjs"));
+      assert.equal(relayHooks.length, 1, `${label}: one relay hook on ${event}`);
+    }
+    assert.equal(after.hooks.enabled, true, label);
+
+    // Everything the user already had is still there.
+    for (const [key, value] of Object.entries(cfg)) {
+      if (key !== "mcp" && key !== "hooks") assert.deepEqual(after[key], value, `${label}: ${key} preserved`);
+    }
+    if (cfg.mcp?.servers) {
+      const others = Object.fromEntries(Object.entries(after.mcp.servers).filter(([name]) => name !== "crew-router"));
+      assert.deepEqual(others, cfg.mcp.servers, `${label}: other servers preserved`);
+    }
+    if (cfg.hooks?.events) {
+      for (const [event, groups] of Object.entries(cfg.hooks.events)) {
+        if (event === "SessionStart" || event === "UserPromptSubmit") continue;
+        assert.deepEqual(after.hooks.events[event], groups, `${label}: ${event} hooks preserved`);
+      }
+    }
+
+    const again = runApply(p);
+    assert.equal(again.status, 0, `${label}: ${again.stderr}`);
+    assert.ok(again.stdout.includes("no change needed"), `${label}: second run`);
+  }
+});
