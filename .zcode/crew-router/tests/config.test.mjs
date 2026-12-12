@@ -340,3 +340,34 @@ test("node defaults to the first executable node on PATH, else the running node"
   assert.equal(nodeOnPath({ PATH: "/definitely/not/here" }), process.execPath);
   assert.equal(nodeOnPath({ PATH: "" }), process.execPath);
 });
+
+test("refuses values the shell would act on inside the baked hook command, and keeps a path with spaces as one word", () => {
+  const dir = mkdtempSync(join(tmpdir(), "crew-router-shell-"));
+  const roster = join(dir, "crew roster.md");
+  writeFileSync(roster, "# Crew roster: fixture\n");
+  const fine = buildRegistration({ ...OPTS, roster });
+  assert.ok(fine.hooks.SessionStart.command.includes(`CREW_ROUTER_ROSTER="${roster}" `), "a path with a space is quoted as one word");
+
+  for (const [setting, value] of [
+    ["roster", '/tmp/a";echo pwned;.md'],
+    ["roster", "/tmp/$(reboot)/roster.md"],
+    ["stateRoot", "/tmp/my$home/crew-router"],
+    ["beacon", "/tmp/bea`whoami`con"],
+    ["node", "/tmp/node\\x"],
+    ["stateRoot", "/tmp/line\nbreak"],
+    ["node", ""],
+  ]) {
+    assert.throws(
+      () => buildRegistration({ ...OPTS, [setting]: value }),
+      new RegExp(`${setting} cannot be empty`),
+      `${setting}: ${JSON.stringify(value)}`,
+    );
+  }
+
+  const p = writeFixtureConfig();
+  const before = readFileSync(p, "utf8");
+  const r = runApply(p, ["--roster", '/tmp/a";echo pwned;.md']);
+  assert.equal(r.status, 1);
+  assert.ok(r.stderr.includes("roster cannot be empty"), r.stderr);
+  assert.equal(readFileSync(p, "utf8"), before, "a refused run must not touch the file");
+});

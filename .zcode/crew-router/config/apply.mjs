@@ -107,12 +107,17 @@ const isDirectory = (p) => {
     return false;
   }
 };
-const reg = buildRegistration({
-  node: opts.node,
-  stateRoot: opts.stateRoot,
-  roster: opts.roster === undefined ? null : opts.roster,
-  beacon: opts.beacon !== undefined ? opts.beacon : isDirectory(DEFAULT_BEACON_DIR) ? DEFAULT_BEACON_DIR : null,
-});
+let reg;
+try {
+  reg = buildRegistration({
+    node: opts.node,
+    stateRoot: opts.stateRoot,
+    roster: opts.roster === undefined ? null : opts.roster,
+    beacon: opts.beacon !== undefined ? opts.beacon : isDirectory(DEFAULT_BEACON_DIR) ? DEFAULT_BEACON_DIR : null,
+  });
+} catch (e) {
+  fail(e && e.message ? e.message : String(e));
+}
 for (const [key, value] of [
   ["relay", dirname(reg.files.serverMjs)],
   ["node", reg.node],

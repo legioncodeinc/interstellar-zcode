@@ -38,6 +38,20 @@ export function nodeOnPath(env = process.env, platform = process.platform) {
   return process.execPath;
 }
 
+// Every value that ends up in the registration is placed inside a shell command
+// between double quotes. Anything the shell would act on there is refused rather
+// than escaped: a quote, a dollar, a backtick or a backslash would change what
+// runs, and a control character should never be in a path.
+const UNSAFE_IN_DOUBLE_QUOTES = /["`$\\\u0000-\u001f\u007f]/;
+function shellSafe(setting, value) {
+  if (typeof value !== "string" || value === "" || UNSAFE_IN_DOUBLE_QUOTES.test(value)) {
+    throw new Error(
+      `${setting} cannot be empty or contain a quote, a dollar sign, a backtick, a backslash or a control character, because it is placed inside a shell command; got ${JSON.stringify(value)}`,
+    );
+  }
+  return value;
+}
+
 // Optional settings are simply absent unless given. The relay treats a missing
 // roster as "no role routing" and a missing beacon registry as "no beacon
 // lookup"; exact session-id targeting works either way.
@@ -48,6 +62,15 @@ export function buildRegistration({
   roster = null,
   beacon = null,
 } = {}) {
+  for (const [setting, value] of [
+    ["relayDir", relayDir],
+    ["node", node],
+    ["stateRoot", stateRoot],
+    ["roster", roster],
+    ["beacon", beacon],
+  ]) {
+    if (value !== null) shellSafe(setting, value);
+  }
   const serverMjs = join(relayDir, "src", "server.mjs");
   const hookMjs = join(relayDir, "src", "hook.mjs");
   const env = { CREW_ROUTER_STATE_ROOT: stateRoot };
