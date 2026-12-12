@@ -1,0 +1,31 @@
+{
+  "name": "interstellar-zcode",
+  "plugins": [
+    {
+      "name": "interstellar-zcode",
+      "source": "./plugins/interstellar-zcode",
+      "version": "0.2.0",
+      "description": "The Interstellar Coding crew for ZCode: TARS, KIPP, CASE, LADY, MOON, OWEL, COOP, MURPH, RANGER and BRAND, with the crew protocol, the role commands, and ZCode-native hooks for role claims, session recovery and ledger protection.",
+      "displayName": "Interstellar Coding for ZCode",
+      "icon": "https://raw.githubusercontent.com/legioncodeinc/brands/main/legion-code-inc/logos/png/512px/legion-favicon-512px.png",
+      "category": "developer-tools",
+      "keywords": [
+        "interstellar",
+        "agent-crew",
+        "tars",
+        "orchestration",
+        "development-team"
+      ],
+      "license": "AGPL-3.0-or-later",
+      "author": {
+        "name": "Legion Code Inc.",
+        "url": "https://www.legioncodeinc.com"
+      },
+      "homepage": "https://www.legioncodeinc.com",
+      "examplePrompts": [
+        "Run /interstellar and tell me which crew roles are live.",
+        "Run /case: is this plan over-engineered for a one-person repo?"
+      ]
+    }
+  ]
+}

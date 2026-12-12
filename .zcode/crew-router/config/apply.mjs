@@ -9,9 +9,8 @@
 //   --roster <crew roster.md>   route by crew role through that roster
 //   --no-roster                 register without a roster (exact session ids only)
 //   --beacon <sessions dir>     also verify targets against a beacon registry
-//   --no-beacon                 register without one (default: the user's
-//                               ~/.wasp-nest/beacon/sessions when it exists)
-//   --state-root <dir>          default ~/.wasp-nest/crew-router
+//   --no-beacon                 register without one (there is no default)
+//   --state-root <dir>          default ~/.interstellar/crew-router
 //   --node <binary>             default: the first node on your PATH
 //
 // Adds ONLY:
@@ -37,7 +36,7 @@
 
 import { accessSync, constants as fsConstants, existsSync, openSync, readFileSync, renameSync, statSync, fsyncSync, writeSync, closeSync, unlinkSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { buildRegistration, DEFAULT_BEACON_DIR } from "./registration.mjs";
+import { buildRegistration } from "./registration.mjs";
 
 const USAGE =
   "usage: node apply.mjs --config <config.json> [--roster <crew roster.md> | --no-roster] [--beacon <sessions dir> | --no-beacon] [--state-root <dir>] [--node <binary>] [--check]";
@@ -98,22 +97,15 @@ function readFileJSON(path) {
 const opts = parseArgv(process.argv);
 const { config: configPath, check } = opts;
 
-// The beacon registry is used when the user has one. A directory that does not
-// exist means "none", not an error.
-const isDirectory = (p) => {
-  try {
-    return statSync(p).isDirectory();
-  } catch {
-    return false;
-  }
-};
+// A beacon registry is used only when one is named with --beacon. There is no
+// default, because a registry belongs to whichever tool writes it.
 let reg;
 try {
   reg = buildRegistration({
     node: opts.node,
     stateRoot: opts.stateRoot,
     roster: opts.roster === undefined ? null : opts.roster,
-    beacon: opts.beacon !== undefined ? opts.beacon : isDirectory(DEFAULT_BEACON_DIR) ? DEFAULT_BEACON_DIR : null,
+    beacon: opts.beacon === undefined ? null : opts.beacon,
   });
 } catch (e) {
   fail(e && e.message ? e.message : String(e));
