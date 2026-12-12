@@ -13,7 +13,7 @@ model: inherit
 - Additional related skills can be found here:
   - [crew-protocol contract](../skills/crew-protocol/references/REFERENCE.md) - Roster, authority, messages, ledger and hooks. It wins over any role skill.
   - [smoke-it](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/commands/smoke-it.md) - The loadout when the chip is driven by a PRD.
-  - [pest-controller-suit](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit) - The loadout otherwise: picks the specialist agent and Guide for the work.
+  - [pest-controller-suit](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit) - The loadout otherwise: picks the specialist agent and its guide for the work.
   - [time-blocked-turns](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/time-blocked-turns) - The progress, retry and report rules COOP honors.
   - [git-stinger](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/git-stinger) - Branch, commit and patch mechanics for checkpoints.
 

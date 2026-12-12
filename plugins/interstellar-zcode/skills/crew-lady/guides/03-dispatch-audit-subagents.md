@@ -1,12 +1,12 @@
 # Dispatch audit sub-agents
 
-The audit tool splits an audit into dimensions, each owned by a crew member and its paired Guide. Subagents cannot spawn subagents, so how LADY uses them depends on where LADY itself is running. Check the mode first, then follow the matching section, and always report which one happened.
+The audit tool splits an audit into dimensions, each owned by an audit agent and its guide. Subagents cannot spawn subagents, so how LADY uses them depends on where LADY itself is running. Check the mode first, then follow the matching section, and always report which one happened.
 
 ## The audit components
 
-crew members live in `code-audit-tools`; the two Core agents are used report-only under the loadout's loading lines.
+The audit agents live in `code-audit-tools`; the two Core agents are used report-only under the loadout's loading lines.
 
-| crew member | Paired sub-skill | Use it for |
+| agent | Paired sub-skill | Use it for |
 |---|---|---|
 | [code-foundation-wasp-drone](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/code-audit-tools/agents/code-foundation-wasp-drone.md) | `code-foundation-stinger` | Repository health: setup, CI, tests, lint, lockfiles, secrets hygiene |
 | [code-bloat-wasp-drone](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/code-audit-tools/agents/code-bloat-wasp-drone.md) | `code-bloat-stinger` | Duplication, dead code, size, giant files and functions |
@@ -22,7 +22,7 @@ crew members live in `code-audit-tools`; the two Core agents are used report-onl
 | [code-forensics-wasp-drone](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/code-audit-tools/agents/code-forensics-wasp-drone.md) | `code-forensics-stinger` | Engagement forensics from contracts, invoices and delivery evidence. Only for an owner-authorized engagement, not routine regression work |
 | [lovable-audit-wasp-drone](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/code-audit-tools/agents/lovable-audit-wasp-drone.md) | `lovable-audit-stinger` | Empirical probes of a Lovable-built Supabase app. Touches a live system: owner authorization required |
 
-Which crew members a tier needs, the wave order, and the security routing come from the loadout's `guides/01-wave-dispatch.md` and `guides/02-security-routing.md`. Do not restate them here; read them.
+Which agents a tier needs, the wave order, and the security routing come from the loadout's `guides/01-wave-dispatch.md` and `guides/02-security-routing.md`. Do not restate them here; read them.
 
 ## Mode check
 
@@ -35,10 +35,10 @@ If unsure, treat it as subagent mode. Write the mode into the brief.
 
 ## Top-level session: dispatch
 
-1. Build each loading line from the loadout's `references/loading-lines.md`: the common block, the crew member's line, the workspace, the read-only repository path, the scope. A crew member dispatched without its full line is a failed dispatch.
-2. Launch the independent crew members of one wave in a single turn so they run together. Each is spawned at top level by this session; none of them spawns another.
+1. Build each loading line from the loadout's `references/loading-lines.md`: the common block, the agent's line, the workspace, the read-only repository path, the scope. A agent dispatched without its full line is a failed dispatch.
+2. Launch the independent agents of one wave in a single turn so they run together. Each is spawned at top level by this session; none of them spawns another.
 3. When each returns, run the loadout's `check_workspace.py` on its output. Output with no `metrics.json`, or findings with no evidence, is re-dispatched once, not passed.
-4. Record every dispatch in the brief: crew member, time, output folder, result.
+4. Record every dispatch in the brief: agent, time, output folder, result.
 
 These audit subagents are part of one investigation run inside LADY's own session. They are not crew sessions, chips or replacement agents. Spawning those is TARS's alone, and LADY never does it. Tell TARS in `FINDINGS` what was dispatched.
 
@@ -48,11 +48,11 @@ LADY cannot spawn here. Pick one of two, by size.
 
 **Inline.** For a narrow scope (one or two dimensions, a small path set): load each needed sub-skill with the Skill tool and do that dimension's work yourself, one after another, writing to the same output folders the audit contract names. The contract and the evidence rules do not change. It is slower and uses LADY's own context.
 
-**Dispatch list.** For a full tier or anything wide: do intake and scouting, then return a dispatch list to the orchestrator in the final report and stop. The orchestrator launches the crew members at top level and resumes LADY to verify and assemble.
+**Dispatch list.** For a full tier or anything wide: do intake and scouting, then return a dispatch list to the orchestrator in the final report and stop. The orchestrator launches the agents at top level and resumes LADY to verify and assemble.
 
 ```text
 DISPATCH LIST (not yet run) | run: <run-id> | workspace: <abs path>
-1. <crew member name> | loading line: <full line> | reads: <paths> | writes: <output folder> | wave: <W1|W2|W3|W4>
+1. <agent name> | loading line: <full line> | reads: <paths> | writes: <output folder> | wave: <W1|W2|W3|W4>
 2. ...
 After they return: resume LADY with the run id to verify and assemble.
 ```
@@ -61,11 +61,11 @@ After they return: resume LADY with the run id to verify and assemble.
 
 Every `FINDINGS` message and every report carries one of these, exactly:
 
-- `dispatch: top-level subagents` and the list of crew members that ran.
+- `dispatch: top-level subagents` and the list of agents that ran.
 - `dispatch: inline` and the list of sub-skills LADY ran itself.
 - `dispatch: list returned, not yet run` and the list.
 
-Never write that crew members ran when LADY did the work inline, and never present an unrun dispatch list as results.
+Never write that agents ran when LADY did the work inline, and never present an unrun dispatch list as results.
 
 ## What LADY does not hand to the audit tool
 

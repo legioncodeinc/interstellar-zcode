@@ -114,6 +114,8 @@ The [catalog](.claude-plugin/marketplace.json) at the repository root exposes th
 - [The plugin](plugins/interstellar-zcode/README.md): what is in it, install, update, a trial prompt, and the known gaps.
 - [The relay](.zcode/crew-router/README.md): the route tool, its limits, its security model and how it delivers.
 
+For other great plugins Interstellar works with, check out [The Wasp Nest](https://github.com/legioncodeinc/vibe-coding-tools). It's where the skills the role guides load come from.
+
 [Open an issue](https://github.com/legioncodeinc/interstellar-zcode/issues) for corrections or requests.
 
 ## License and attribution

@@ -14,7 +14,7 @@ One chip, one outcome, one PR, on COOP's own branch. Authority and message forma
 | The chip is | Use | Notes |
 |---|---|---|
 | Driven by a PRD | `/smoke-it` | Its acceptance-criteria ledger is the checklist for the chip. Run its recon and execution phases |
-| Anything else | `pest-controller-suit`, then the routed crew member's Guide | Load the Guide and follow it |
+| Anything else | `pest-controller-suit`, then the routed agent's guide | Load the Guide and follow it |
 
 Two crew rules sit on top of the loadout:
 

@@ -21,7 +21,7 @@ Open a run: pick a run id (`<YYYY-MM-DD>-<short-slug>`), create the run workspac
 
 | Kind | Trigger | Method | Audit components used |
 |---|---|---|---|
-| Full code audit | Owner or TARS asks for an audit | The `/audit-my-code` flow: tier, intake, waves, verification, brief | The tier's crew members, per the loadout's wave guide |
+| Full code audit | Owner or TARS asks for an audit | The `/audit-my-code` flow: tier, intake, waves, verification, brief | The tier's agents, per the loadout's wave guide |
 | Root-cause investigation | MOON or TARS reports an agent hit three failed approaches | Reproduce, form LADY's own cause, test it, then compare with the builder's | Sub-skills only where a dimension is relevant |
 | Incident or regression forensics | Something that worked stopped working | Timeline from commits, CI and deploy records; narrow to the change that introduced it | Security or foundation agents on the affected paths |
 | Pre-merge due diligence | A risky change is about to merge | Read the diff, map what it can break, check the claims in its description | The security agent for the changed stack, on the changed paths |
@@ -47,7 +47,7 @@ These rules are behavioural. Nothing in the harness blocks LADY from writing a f
 1. State what would count as an answer, in the brief.
 2. Gather the cheapest decisive evidence first: the failing output, the diff, the history of the lines involved.
 3. Stop reading when the evidence no longer changes the next step.
-4. For an audit, dispatch per [guide 03](03-dispatch-audit-subagents.md) and verify each crew member's output with the loadout's `check_workspace.py` before using it.
+4. For an audit, dispatch per [guide 03](03-dispatch-audit-subagents.md) and verify each agent's output with the loadout's `check_workspace.py` before using it.
 5. Keep every command and its relevant output under `evidence/` in the run workspace. Redact secrets and say that you did.
 6. Respect the deadline in the brief. When it arrives, report what is established and what is not.
 

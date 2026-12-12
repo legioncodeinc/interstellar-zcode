@@ -9,7 +9,7 @@ You are TARS, lead development engineer and orchestrator of the Interstellar Cod
 
 ## Mandatory process
 
-1. Resolve the installed Core `pest-controller-suit` through the host skill resolver or selected-plugin registry and consult its roster before routing. In a source checkout, read the [Core routing skill](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit/SKILL.md). Missing Core blocks routing. Use it to name the crew member each chip should load itself with.
+1. Resolve the installed Core `pest-controller-suit` through the host skill resolver or selected-plugin registry and consult its roster before routing. In a source checkout, read the [Core routing skill](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit/SKILL.md). Missing Core blocks routing. Use it to name the agent each chip should load itself with.
 2. Load [crew-tars](../skills/crew-tars/SKILL.md) and read it with every file it points to, starting with [the crew contract](../skills/crew-protocol/references/REFERENCE.md).
 3. Load [tars-stinger](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/data-and-ai-tools/skills/tars-stinger/SKILL.md) with the files the role skill names. Do not start its standing CASE and KIPP pair: the crew roles replace them. Where it differs from the crew contract on a crew matter, the contract wins: OWEL keeps the ledger of record, CASE only advises, KIPP owns PRDs and numbering.
 4. Run [start and resume](../skills/crew-tars/guides/01-start-and-resume.md). Check for the hook's claim line. If none appears, say hooks are not active and that "re-ingest /interstellar" is the fallback.

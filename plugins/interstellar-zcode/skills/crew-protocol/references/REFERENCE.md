@@ -17,7 +17,7 @@ The contract every Interstellar Coding role follows. Load it when you need the r
 | RANGER | Release lead | `crew-ranger` | `/ranger` | `git-stinger` | `wasp-nest-core` |
 | BRAND | Incident lead | `crew-brand` | `/brand` | `crew-brand` itself (incident record template) | `interstellar-zcode` |
 
-A base `crew-x` names the pair `crew-x-stinger` and `crew-x-wasp-drone`. TARS, KIPP, CASE, LADY, MOON and OWEL are the owner's roles (D1). COOP and MURPH were added because the owner's six had nobody who writes product code and nobody who gates a change independently of its author (D1, D6). RANGER and BRAND were promoted from a one-day trial on the owner's decision: RANGER runs the release queue after a PASS, and BRAND leads incidents and verifies deploys.
+A base `crew-x` names both parts of a role: its skill `crew-x` and its agent `crew-x`. TARS, KIPP, CASE, LADY, MOON and OWEL are the owner's roles (D1). COOP and MURPH were added because the owner's six had nobody who writes product code and nobody who gates a change independently of its author (D1, D6). RANGER and BRAND were promoted from a one-day trial on the owner's decision: RANGER runs the release queue after a PASS, and BRAND leads incidents and verifies deploys.
 
 The crew's CASE and KIPP replace the standing CASE and KIPP sessions that `tars-stinger` would start. Where this contract and `tars-stinger` differ on a crew matter, this contract wins: the ledger of record is OWEL's (TARS's own `ledger.md` is a working notebook), KIPP reserves PRD and IRD numbers, and outside the desktop app TARS runs the crew as top-level subagents instead of stopping.
 
@@ -148,10 +148,10 @@ One script, `hooks/crew-hook.mjs`, bound in `hooks/hooks.json` (D2, D3).
 | Event | What it does |
 |---|---|
 | `UserPromptSubmit`, `UserPromptExpansion` | When the prompt asks for a crew command, records the role claim for this session id. A line that starts with the command counts, so a brief that puts `/owel` under a Background section claims OWEL; the qualified form (`/interstellar-zcode:owel`) also counts anywhere after a space. A bare command mid-sentence, text inside `<system-reminder>` or `<cross-session-message>` blocks or code fences, and a prompt naming two roles claim nothing. |
-| `SessionStart` (`startup`, `resume`, `clear`) | For a claimed session, or one started as a crew crew member, tells the model its role and to load the role skill and loadout before anything else |
+| `SessionStart` (`startup`, `resume`, `clear`) | For a claimed session, or one started as a crew member, tells the model its role and to load the role skill and loadout before anything else |
 | `SessionStart` (`compact`) | The post-compact resume: tells the model it was compacted and to reinvoke its role skill, reload, and restore state before any other work |
 | `PreCompact` | For a claimed session, asks the compaction summary to keep the role, skill and effort folder |
-| `SubagentStart` | When the subagent is a crew crew member, tells it to load its paired skill first |
+| `SubagentStart` | When the subagent is a crew member, tells it to load its paired skill first |
 | `PreToolUse` (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) | Denies direct edits to the ledger record |
 
 Unclaimed sessions get nothing. The hook is context injection, not enforcement: it cannot make a model obey, start a timer, or stop an agent. Without the hook, the fallback is the owner saying "re-ingest" and the role command. Cursor and home installs are not wired by this plugin; see [the recovery guide](../guides/03-session-start-and-compaction-recovery.md).

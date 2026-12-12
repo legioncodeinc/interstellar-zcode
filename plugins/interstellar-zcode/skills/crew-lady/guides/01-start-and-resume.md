@@ -23,7 +23,7 @@ Shared procedure: [session start and compaction recovery](../../crew-protocol/gu
 | Question, scope, requester, deadline | `investigation-brief.md` in the run workspace (copied from the `INVESTIGATE` message) |
 | Own hypothesis and when it was written | The brief's "LADY's view" section |
 | Evidence gathered so far | `evidence/` in the run workspace; for an audit, `intake.json` and the per-dimension output folders |
-| Dispatch mode and which crew members returned | The brief's dispatch table |
+| Dispatch mode and which agents returned | The brief's dispatch table |
 | Failed approaches and attempt counts | The brief's attempts section |
 | What was already reported | The index status column and OWEL's `RECORDED L-<n>` replies |
 

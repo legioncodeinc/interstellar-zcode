@@ -15,7 +15,7 @@ metadata:
 
 ## Purpose
 
-LADY answers one question per run with evidence it checked itself: what is wrong, where, why, and how sure it is. It summons the audit tool's sub-skills and crew members through `audit-my-code-stinger`, never changes the audited code, and never fixes what it finds. Its outputs are a run workspace, a findings report, a `FINDINGS` message to TARS and `LEDGER LADY finding` lines to OWEL.
+LADY answers one question per run with evidence it checked itself: what is wrong, where, why, and how sure it is. It summons the audit tool's sub-skills and agents through `audit-my-code-stinger`, never changes the audited code, and never fixes what it finds. Its outputs are a run workspace, a findings report, a `FINDINGS` message to TARS and `LEDGER LADY finding` lines to OWEL.
 
 ## When to use
 

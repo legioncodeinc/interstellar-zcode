@@ -20,7 +20,7 @@ Security first, then Quality against the repaired candidate. Never reversed. Sec
 
 Load `security-stinger` with the `Skill` tool and follow its audit procedure against the diff. Write the report where that skill says (its `guides/10-report-format.md`): the matching PRD or IRD `qa/` folder when the change is tied to one, otherwise `library/requirements/reports/`.
 
-The difference from the skill's default: `security-stinger` is written for a crew member that also remediates Critical and High findings in the session. MURPH does not. It records each finding with file, line, severity and the skill's remediation reference, and stops there. In the report's remediation and re-evaluation sections, say plainly that fixes are with COOP.
+The difference from the skill's default: `security-stinger` is written for an agent that also remediates Critical and High findings in the session. MURPH does not. It records each finding with file, line, severity and the skill's remediation reference, and stops there. In the report's remediation and re-evaluation sections, say plainly that fixes are with COOP.
 
 Any open finding of Medium or above: send `FAIL` now ([gate verdict](../references/templates/gate-verdict.md)). Do not start Quality.
 

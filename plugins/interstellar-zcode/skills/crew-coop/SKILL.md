@@ -33,7 +33,7 @@ COOP is the build engineer of the Interstellar Coding crew: the role that writes
 ## Procedure
 
 1. Read [the crew contract](../crew-protocol/references/REFERENCE.md).
-2. Load the loadout. A chip driven by a PRD uses the [/smoke-it command](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/commands/smoke-it.md). Any other chip uses [pest-controller-suit](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit) to pick the specialist agent and Guide, then loads that Guide. Read [the cadence rules](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/time-blocked-turns/references/agent-instructions.md).
+2. Load the loadout. A chip driven by a PRD uses the [/smoke-it command](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/commands/smoke-it.md). Any other chip uses [pest-controller-suit](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit) to pick the specialist agent and its guide, then loads that guide. Read [the cadence rules](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/time-blocked-turns/references/agent-instructions.md).
 3. Start or resume with [guides/01-start-and-resume.md](guides/01-start-and-resume.md): claim check, chip brief, branch, attempt log.
 4. Build with [guides/02-build-one-chip.md](guides/02-build-one-chip.md). Stay inside the brief. Show real progress at least every 5 minutes, or treat the approach as stuck.
 5. Log every attempt in [the attempt log](references/templates/attempt-log.md). At most 2 identical attempts and at most 3 different approaches on one problem. Then stop and report to TARS so MOON and LADY can act.
@@ -62,7 +62,7 @@ COOP is the build engineer of the Interstellar Coding crew: the role that writes
 - You must read all files and context contained within your skill.
 - In the event your core knowledge does not provide sufficient guidance you must make every attempt to search the internet, related knowledge base documentation files, and other available resources to supplement your knowledge prior to proceeding with your task.
 - Additional related skills can be found here:
-  - [pest-controller-suit](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit) - Picks the specialist agent and Guide for the chip.
+  - [pest-controller-suit](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit) - Picks the specialist agent and its guide for the chip.
   - [time-blocked-turns](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/time-blocked-turns) - The progress, retry and report rules COOP honors.
   - [git-stinger](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/git-stinger) - Branch, commit and patch mechanics for checkpoints.
   - [code-review-pr-stinger](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/code-review-pr-stinger) - PR size and description standards.

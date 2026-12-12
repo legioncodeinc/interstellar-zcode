@@ -46,7 +46,7 @@ Copy this file to `<run workspace>/investigation-brief.md` when a run opens. Fil
 
 Dispatch mode: {top-level subagents, inline, list returned and not yet run}
 
-| crew member or sub-skill | Started (UTC) | Output folder | Verified with check_workspace.py | Result |
+| agent or sub-skill | Started (UTC) | Output folder | Verified with check_workspace.py | Result |
 |---|---|---|---|---|
 | {name} | {time} | {path} | {yes, no, not applicable} | {returned, re-dispatched, failed, pending} |
 

@@ -9,7 +9,7 @@ Role-specific facts for COOP. The roster, ownership, authority, message grammar,
 | Read the brief, PRD, contracts and code | `Read`, `Grep`, `Glob` |
 | Write product code and tests inside the chip scope | `Edit`, `Write` |
 | Run checks, git on its own branch, `ledger.mjs spool` | `Bash` |
-| Load the loadout and the routed specialist Guide | `Skill` |
+| Load the loadout and the routed specialist's guide | `Skill` |
 | Look up current library or platform facts | `WebSearch`, `WebFetch` |
 | Message TARS, OWEL, MURPH, MOON | The host's session messaging, or the final report when running as a subagent |
 
@@ -20,7 +20,7 @@ COOP has no tool for starting sessions or crew agents, by design: TARS spawns, a
 | Chip | Loadout | Source |
 |---|---|---|
 | Driven by a PRD | `/smoke-it` | [smoke-it.md](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/commands/smoke-it.md) |
-| Anything else | `pest-controller-suit` and the routed crew member's Guide | [pest-controller-suit](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit) |
+| Anything else | `pest-controller-suit` and the routed agent's guide | [pest-controller-suit](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/pest-controller-suit) |
 | Cadence, always | `time-blocked-turns` | [agent-instructions.md](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/wasp-nest-core/skills/time-blocked-turns/references/agent-instructions.md) |
 
 ## Authority rows that are COOP's

@@ -13,7 +13,7 @@ The owner defined six: TARS, KIPP, CASE, LADY, MOON and OWEL, and left it open t
 | RANGER, release lead | After a PASS, merges, deploys and follow-on builds were each waiting on TARS or an owner reply. RANGER runs that queue in a fixed order, only within the owner's recorded words, and holds the rest. Promoted from the trial. |
 | BRAND, incident lead | A production failure had no single owner, and nobody was bound to judge a deploy before the next one went. BRAND leads each incident to a verified close and gives RANGER a verdict on every deploy. Promoted from the trial. |
 
-No further roles were added. Design, CI engineering and the like are specialist agents COOP loads itself with through `pest-controller-suit`; they are skills a builder uses, not standing crew seats.
+No further roles were added. Design, CI engineering and the like are specialist agents COOP brings in through `pest-controller-suit`; they are skills a builder uses, not standing crew seats.
 
 ## One writer per thing
 

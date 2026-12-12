@@ -27,10 +27,11 @@ This version also gives the crew its own names. The role skills are `crew-tars`,
 | `assets/hero.jpg` | The hero image at the top of the repository README | new |
 | `LICENSE.md`, `THIRD-PARTY-NOTICES.md` | License (AGPL-3.0-or-later) and notices | unchanged from 3.2.0 |
 
-"Adapted" means one thing only. A file equals its original plus two sets of rules:
+"Adapted" means one thing only. A file equals its original plus three sets of rules:
 
 - Exact renames: the skill names (`crew-kipp-stinger` to `crew-kipp`), the agent names (`crew-kipp-wasp-drone` to `crew-kipp`), the plugin name (`interstellar-coding` to `interstellar-zcode`) and the state folder (`~/.wasp-nest` to `~/.interstellar`).
 - Themed wording: "Stinger" to "guide", "Drone" to "crew member", "armament" and "arm" to "loadout" and "load", and three metadata keys in each role guide (`hive-tier`, `hive-drone`, `pair-drone` to `crew-tier`, `crew-agent`, `paired-agent`).
+- Exact corrections where the second set could not see a pattern or read a word wrongly: two guides that named the old agents with a placeholder, a doubled "crew crew member", and other plugins' agents that had been called crew members. Those are the audit agents LADY dispatches and the routed specialist COOP loads. They read "agent" now.
 
 110 of the 113 files are exactly that. The other three are the hook and the doctor script, with one hand-written line each, and this repository's own `hooks/hooks.json`.
 
@@ -45,7 +46,7 @@ This version also gives the crew its own names. The role skills are `crew-tars`,
 
 The role guides do not contain their working methods. They load them from skills in other plugins, and they link to those skills by name: 33 skill names across five plugins, 164 links in 48 files. The plugins are `wasp-nest-core`, `data-and-ai-tools`, `code-audit-tools`, `platform-and-release-tools` and `business-and-product-tools`, all from the `wasp-nest` marketplace. Those names are those plugins' own and are left exactly as they are. So are `/smoke-it`, `/ship-gate`, `pest-controller-suit` and `wasp-nest.lock`, which name commands and a file that other tools provide.
 
-This plugin no longer mentions `interstellar-coding`, the plugin it was adapted from.
+The skills, commands, agents, hooks and scripts no longer mention `interstellar-coding`, the plugin they were adapted from. This README does, where it explains what changed.
 
 ## Hooks declared
 
@@ -88,7 +89,7 @@ The relay is not registered by this plugin. It runs from `.zcode/crew-router` in
 - The plugin-creator file check (manifest JSON, declared resources exist, paths stay inside the plugin, no leftover placeholders) reports 0 errors.
 - Every skill and agent is named after its folder or file, and the manifest points at all ten agent files.
 - The 497 relative links inside the skills, commands and agents all resolve after the renames.
-- No themed wording is left in the skills, commands, agents, hooks or scripts, apart from other plugins' own identifiers: no "Stinger" as a word, no "Drone", no "armament", no "hive".
+- No themed wording is left in the skills, commands, agents, hooks or scripts, apart from other plugins' own identifiers: no "Stinger" as a word, no "Drone", no "armament", no "hive". No sentence still names the old skills or agents, placeholder patterns included.
 - The hook was run by hand from this location, as registered, against a throwaway home: `/kipp` recorded the role under `~/.interstellar/interstellar-zcode/sessions/`, session start brought the role back, `/interstellar-zcode:owel` was recognized and `/interstellar-coding:owel` was not, a session started as the `crew-owel` agent got the OWEL role, an edit to `ledger.jsonl` was denied, an edit to any other file and an ordinary prompt changed nothing, and malformed input failed open. Every run exited 0.
 - Not done: a real install, and a hook fired through the plugin path by the ZCode runner. Both need the ZCode app.
 

@@ -19,11 +19,11 @@
 // Events:
 //   UserPromptSubmit / UserPromptExpansion  typed crew command -> write the claim, print one context line.
 //                 The command may start any line, or appear qualified anywhere (see roleFromPrompt).
-//   SessionStart  claimed session, or one started as a crew crew member (agent_type) -> context telling the
+//   SessionStart  claimed session, or one started as a crew member (agent_type) -> context telling the
 //                 model its role and to load the role skill and loadout first. source "compact" is the
 //                 post-compact resume and says so.
 //   PreCompact    claimed session -> plain stdout asking the summary to keep role, skill and effort folder.
-//   SubagentStart agent_type is a crew crew member -> context telling the subagent to load its paired skill first.
+//   SubagentStart agent_type is a crew member -> context telling the subagent to load its paired skill first.
 //   PreToolUse    Edit/Write/MultiEdit/NotebookEdit on the ledger record -> deny. Nothing else is ever denied.
 //                 Out of its reach by design: shell writes, and tools the binding does not match
 //                 (for example a patch tool or an MCP file tool). ledger.mjs verify covers those.

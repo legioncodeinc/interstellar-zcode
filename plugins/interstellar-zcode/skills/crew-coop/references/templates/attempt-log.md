@@ -12,7 +12,7 @@ Limits: at most 2 identical attempts, at most 3 different approaches on one prob
 | Chip and outcome | <chip-slug>: <one line> |
 | Agent | <session id or agent name>; replaces <outbound id, or none> |
 | Branch and base | <branch> from <base> |
-| Loadout | </smoke-it, or the routed crew member and Guide> |
+| Loadout | </smoke-it, or the routed agent and its guide> |
 | Unit start | <timestamp with timezone, and its source> |
 | Deadline | <timestamp> |
 | Commits authorized | <yes or no> |

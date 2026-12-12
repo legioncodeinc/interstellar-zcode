@@ -11,10 +11,10 @@ A long session gets its context compacted. The summary keeps facts and drops rul
 | Moment | Hook event | Result |
 |---|---|---|
 | The owner, or a brief, types a crew command such as `/kipp` | `UserPromptSubmit`, `UserPromptExpansion` | The session id is recorded as holding that role. One context line confirms it. A line that starts with the command counts, so a brief that puts `/owel` under a Background section claims OWEL; the qualified form (`/interstellar-zcode:owel`) also counts anywhere after a space. A bare command mid-sentence, text inside `<system-reminder>` or `<cross-session-message>` blocks or code fences, and a prompt naming two roles claim nothing. |
-| The session starts, resumes or is cleared | `SessionStart` (`startup`, `resume`, `clear`) | If the session holds a role, or was started as a crew crew member, the model is told its role and to load the role skill and loadout first |
+| The session starts, resumes or is cleared | `SessionStart` (`startup`, `resume`, `clear`) | If the session holds a role, or was started as a crew member, the model is told its role and to load the role skill and loadout first |
 | Context was compacted | `SessionStart` (`compact`) | The post-compact resume: reinvoke the role skill, reload, read the contract, restore state, tell OWEL, then continue |
 | Just before compaction | `PreCompact` | The summary is asked to keep the role, skill and effort folder |
-| A crew crew member is spawned as a subagent | `SubagentStart` | The subagent is told to load its paired skill first |
+| A crew member is spawned as a subagent | `SubagentStart` | The subagent is told to load its paired skill first |
 
 `PostCompact` is not used: that event cannot add context for the model, so the resume binds to `SessionStart` with source `compact` (D2). A session that holds no role gets nothing from any of these.
 
