@@ -371,3 +371,71 @@ test("refuses values the shell would act on inside the baked hook command, and k
   assert.ok(r.stderr.includes("roster cannot be empty"), r.stderr);
   assert.equal(readFileSync(p, "utf8"), before, "a refused run must not touch the file");
 });
+
+test("a node path with a space, or one the shell would not read literally, is quoted and the hook command still runs", { skip: process.platform === "win32" }, () => {
+  // Shaped like an nvm install under a home folder with a space in its name.
+  const spaced = join(tmpdir(), "some one", ".nvm", "versions", "node", "v22.0.0", "bin", "node");
+  for (const event of ["SessionStart", "UserPromptSubmit"]) {
+    assert.ok(buildRegistration({ ...OPTS, node: spaced }).hooks[event].command.includes(` "${spaced}" "`), `${event}: a node path with a space is quoted`);
+    assert.ok(buildRegistration({ ...OPTS, node: "/opt/a&b(node)/bin/node" }).hooks[event].command.includes(` "/opt/a&b(node)/bin/node" "`), `${event}: a node path with a shell metacharacter is quoted`);
+  }
+  assert.ok(buildRegistration({ ...OPTS, node: "/usr/local/bin/node" }).hooks.SessionStart.command.includes(" /usr/local/bin/node \""), "a path the shell reads literally stays bare, as registered before");
+
+  // Run the generated command under a real shell, with a stand-in node in a
+  // folder whose name has a space. The stand-in prints its arguments.
+  const dir = join(mkdtempSync(join(tmpdir(), "crew-router-spaced-")), "node dir");
+  mkdirSync(dir);
+  const standIn = join(dir, "node");
+  writeFileSync(standIn, '#!/bin/sh\nprintf "%s\\n" "$@"\n');
+  chmodSync(standIn, 0o755);
+  const r = buildRegistration({ ...OPTS, node: standIn });
+  for (const event of ["SessionStart", "UserPromptSubmit"]) {
+    const run = spawnSync("sh", ["-c", r.hooks[event].command], { encoding: "utf8" });
+    assert.equal(run.status, 0, `${event}: ${run.stderr}`);
+    assert.equal(run.stdout, `${r.files.hookMjs}\n${event}\n`, `${event}: node receives the hook path and the event as two arguments`);
+  }
+});
+
+test("a directory named node on PATH is skipped", { skip: process.platform === "win32" }, () => {
+  const base = mkdtempSync(join(tmpdir(), "crew-router-nodedir-"));
+  mkdirSync(join(base, "node"));
+  assert.equal(nodeOnPath({ PATH: base }), process.execPath);
+});
+
+test("the safeguard also covers a config holding only the relay's hooks, and a custom beacon", () => {
+  const dir = mkdtempSync(join(tmpdir(), "crew-router-safeguard-"));
+  const roster = join(dir, "roster.md");
+  const beacon = join(dir, "beacon");
+  mkdirSync(beacon);
+  writeFileSync(roster, "# Crew roster: fixture\n");
+
+  // The relay's hooks but no server entry: the roster in them is still live.
+  const live = buildRegistration({ ...OPTS, roster });
+  const hooksOnly = writeFixtureConfig((cfg) => {
+    cfg.hooks.events.UserPromptSubmit = [
+      { hooks: [{ type: "command", command: live.hooks.UserPromptSubmit.command, timeout: 10 }] },
+    ];
+  });
+  const before = readFileSync(hooksOnly, "utf8");
+  const refused = runApply(hooksOnly, [], ["--state-root", OPTS.stateRoot, "--no-beacon"]);
+  assert.equal(refused.status, 1, refused.stderr);
+  assert.ok(refused.stderr.includes("CREW_ROUTER_ROSTER"), refused.stderr);
+  assert.equal(readFileSync(hooksOnly, "utf8"), before, "a refused run must not touch the file");
+
+  // A custom beacon in the server entry is not swapped for another one without a flag.
+  const custom = buildRegistration({ ...OPTS, beacon });
+  const withCustom = writeFixtureConfig((cfg) => {
+    cfg.mcp.servers["crew-router"] = custom.mcpServerEntry;
+  });
+  const untouched = readFileSync(withCustom, "utf8");
+  const swapRefused = runApply(withCustom, ["--no-roster"], ["--state-root", OPTS.stateRoot]);
+  assert.equal(swapRefused.status, 1, swapRefused.stderr);
+  assert.ok(swapRefused.stderr.includes("CREW_ROUTER_BEACON_SESSIONS"), swapRefused.stderr);
+  assert.equal(readFileSync(withCustom, "utf8"), untouched, "a refused run must not touch the file");
+
+  // Named explicitly, the same beacon is kept.
+  const kept = runApply(withCustom, ["--no-roster", "--beacon", beacon], ["--state-root", OPTS.stateRoot]);
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.ok(!kept.stdout.includes("stale relay entry will be replaced"), kept.stdout);
+  assert.deepEqual(JSON.parse(readFileSync(withCustom, "utf8")).mcp.servers["crew-router"], custom.mcpServerEntry);
+});
