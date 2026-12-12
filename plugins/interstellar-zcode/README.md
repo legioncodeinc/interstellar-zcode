@@ -39,7 +39,7 @@ Not declared, because ZCode has no such event: `PreCompact`, `UserPromptExpansio
 ## Install (manual, local marketplace)
 
 1. In ZCode, open **Plugin Marketplace**, click **Add**, then **Add Plugin Marketplace**, paste the path of this repo's `plugins` directory (the one holding `marketplace.json`), and add it.
-2. Under **Personal**, open `dev-interstellar-zcode-f271c110`, pick `interstellar-zcode`, and click **Install**.
+2. Under **Personal**, open `dev-interstellar-zcode`, pick `interstellar-zcode`, and click **Install**. The marketplace name is fixed in `plugins/marketplace.json`, so it is the same on every machine and for every user.
 3. Leave `interstellar-coding@wasp-nest` enabled. This plugin is an overlay on it, not a replacement: the copied content still names the old plugin in 9 files (22 mentions), so disabling it leaves those references stale. With both enabled you get the same skills under two namespaces, the same agents twice, and these three hooks running twice until the hand-wired copies in `~/.zcode/cli/config.json` come out.
 
 Installed plugins are managed afterwards in **Settings**, under plugins.
@@ -61,5 +61,6 @@ Installed plugins are managed afterwards in **Settings**, under plugins.
 - Not validated by the host yet. The file checks pass. `zcode plugins validate` and a real install have not been run.
 - `agents` in the manifest: one ZCode guide lists the field as executed, another as recorded only. The crew's agents do load on this host today through the compatibility manifest.
 - Not standalone yet. Everything copied from 3.2.0 is unchanged, so it still names `interstellar-coding`. The hook's session-start hint says `interstellar-coding:crew-kipp-stinger`, the hook recognizes `/kipp` and `interstellar-coding:kipp` but not `interstellar-zcode:kipp`, and it matches crew agents only under the old name. Type the short commands. Making it standalone is a small, separate change: one constant in the hook, and two `/interstellar-coding:owel` references in the commands.
-- The crew-router relay is not registered by this plugin. It is registered in `~/.zcode/cli/config.json` and runs from `.zcode/crew-router` in this repo.
+- The crew-router relay is not registered by this plugin. It runs from `.zcode/crew-router` in this repo. To register it, once per machine, run `node .zcode/crew-router/config/apply.mjs --config ~/.zcode/cli/config.json` from the repo root; it derives every path from the checkout and the current user, so nothing machine-specific is committed. See `.zcode/crew-router/README.md` for the options.
+- `/doctor` tells the model to run `node "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.mjs"`. ZCode documents that variable for hooks. Whether it expands it inside command text is unverified. Unchanged from 3.2.0.
 - The hand-wired copies of these three hooks in `~/.zcode/cli/config.json` are still there. Once this plugin is installed they run twice. Take the hand-wired ones out then.
