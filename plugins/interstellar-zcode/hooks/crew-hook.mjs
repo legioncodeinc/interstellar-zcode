@@ -145,18 +145,39 @@ export const MAX_PROMPT_SCAN = 20_000;
 const NOT_TYPED = /<system-reminder>[\s\S]*?(?:<\/system-reminder>|$(?![\s\S]))|<cross-session-message\b[\s\S]*?(?:<\/cross-session-message>|$(?![\s\S]))|^[ \t]*```[\s\S]*?(?:^[ \t]*```|$(?![\s\S]))/gm;
 const QUALIFIED = new RegExp(`(?:^|\\s)/${PLUGIN}:([a-z0-9-]+)(?=[\\s.,;:!?)]|$)`, "g");
 
-// The role a typed prompt asks for, or null. Two forms count:
+// ZCode expands a typed slash command before any hook runs. The hook receives the expanded
+// text, which opens with "Run custom command /kipp." and then carries the command's own
+// body, never the typed line. This matches that opening line: the command name, with an
+// optional plugin qualifier and an optional "source-command-" prefix that ZCode adds for
+// a plugin's command files.
+const EXPANDED_COMMAND = /^\s*Run custom command \/([a-z0-9-]+)(?::([a-z0-9-]+))?[.!?]?\s*$/;
+
+// The role of an expanded ZCode command, or null.
+function roleFromExpandedCommand(line) {
+  const match = EXPANDED_COMMAND.exec(line);
+  if (!match) return null;
+  const [, first, second] = match;
+  if (second && first !== PLUGIN) return null;
+  const name = (second || first).replace(/^source-command-/, "");
+  return Object.hasOwn(COMMAND_TO_ROLE, name) ? COMMAND_TO_ROLE[name] : null;
+}
+
+// The role a typed prompt asks for, or null. Three forms count:
 //   - a line that starts with the command, bare or qualified: "/owel" on line 10 of a start_session
 //     brief ("<system-reminder>...\n\nBackground ...\n\nTask:\n/owel"), as well as a prompt that is
 //     only "/kipp do x";
 //   - the qualified command anywhere after whitespace: "Hi /interstellar-zcode:interstellar TARS".
-//     The desktop app records that as a skill mention, so no UserPromptExpansion fires for it.
+//     The desktop app records that as a skill mention, so no UserPromptExpansion fires for it;
+//   - a prompt that opens with ZCode's expanded form, "Run custom command /kipp.".
 // A bare command mid-sentence ("please run /kipp later") is prose and does not count. A prompt that
 // names two different roles is ambiguous and claims nothing.
 export function roleFromPrompt(text) {
   if (typeof text !== "string") return null;
   const typed = text.slice(0, MAX_PROMPT_SCAN).replace(NOT_TYPED, "\n");
   const roles = new Set();
+  // Only the prompt's first line can be ZCode's opening line; a command body may quote the phrase.
+  const expanded = roleFromExpandedCommand(typed.split(/\r?\n/, 1)[0]);
+  if (expanded) roles.add(expanded);
   for (const line of typed.split(/\r?\n/)) {
     const role = roleFromCommand(line);
     if (role) roles.add(role);
