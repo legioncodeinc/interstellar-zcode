@@ -17,6 +17,7 @@ The `interstellar-coding` plugin ships hooks written for Claude Code: seven even
 | `.zcode-plugin/plugin.json` | ZCode manifest: skills, commands, agents, hooks | new |
 | `hooks/hooks.json` | Three hooks, on supported events only | new |
 | `assets/icon.png` | The Legion logo, 512px. The catalog points at the public copy of the same file in the `legioncodeinc/brands` repo | new |
+| `assets/hero.jpg` | The hero image at the top of the repository README | new |
 | `hooks/crew-hook.mjs`, `hooks/lib/interstellar-env.mjs` | The crew hook and its one helper | unchanged from 3.2.0 |
 | `skills/` | 22 skills: `crew-protocol`, the role guides, the command sources | unchanged |
 | `commands/` | 11 commands: `/interstellar`, `/coop`, `/murph`, `/doctor` and the rest | unchanged |
@@ -41,11 +42,13 @@ The `interstellar-coding` plugin ships hooks written for Claude Code: seven even
 
 Not declared, because ZCode has no such event: `PreCompact`, `UserPromptExpansion`, `SubagentStart`. After a compaction, bring the role back by typing its command again (`re-ingest /interstellar`, `/owel`, and so on).
 
-## Install (manual, local marketplace)
+## Install
 
-1. In ZCode, open **Plugin Marketplace**, click **Add**, then **Add Plugin Marketplace**, paste the path of this repo's `plugins` directory (the one holding `marketplace.json`), and add it.
-2. Under **Personal**, open `dev-interstellar-zcode`, pick `interstellar-zcode`, and click **Install**. The details should show version 0.1.1, the name "Interstellar Coding for ZCode" and the Legion logo. The marketplace name is fixed in `plugins/marketplace.json`, so it is the same on every machine and for every user.
-3. Leave `interstellar-coding@wasp-nest` enabled. This plugin is an overlay on it, not a replacement: the copied content still names the old plugin in 9 files (22 mentions), so disabling it leaves those references stale. With both enabled you get the same skills under two namespaces, the same agents twice, and these three hooks running twice until the hand-wired copies in `~/.zcode/cli/config.json` come out.
+1. In ZCode, open **Plugin Marketplace**, click **Add**, then **Add Plugin Marketplace**, and add this repository: `https://github.com/legioncodeinc/interstellar-zcode.git`. Its catalog sits at the repository root, in `.claude-plugin/marketplace.json`, which names the marketplace `interstellar-zcode`.
+2. Under **Personal**, open `interstellar-zcode`, pick `interstellar-zcode`, and click **Install**. The details should show version 0.1.1, the name "Interstellar Coding for ZCode" and the Legion logo.
+3. Leave `interstellar-coding@wasp-nest` and the other plugins listed under Requirements enabled. This plugin is not standalone yet: the copied content still names the old plugin in 9 files (22 mentions), so disabling it leaves those references stale. With both enabled you get the same skills under two namespaces, the same agents twice, and these three hooks running twice until the hand-wired copies in `~/.zcode/cli/config.json` come out.
+
+A real install from this repository has not been run yet. If a step looks different from what you see, [open an issue](https://github.com/legioncodeinc/interstellar-zcode/issues).
 
 Installed plugins are managed afterwards in **Settings**, under plugins.
 
@@ -53,7 +56,7 @@ Installed plugins are managed afterwards in **Settings**, under plugins.
 
 Start a new task after installing (old tasks keep the earlier capability list) and send: `Run /interstellar and tell me which crew roles are live.` Expected: the session takes the TARS role and lists the crew roles it started. A second one for the contrarian: `Run /case: is this plan over-engineered for a one-person repo?`
 
-To update later: edit the source, bump the version in `.zcode-plugin/plugin.json` and in `plugins/marketplace.json`, then in the marketplace page open **Marketplace Sources**, refresh `dev-interstellar-zcode`, and click **Update** on the plugin.
+To update later: edit the source, bump the version in `.zcode-plugin/plugin.json` and in `.claude-plugin/marketplace.json` at the repository root, then in the marketplace page open **Marketplace Sources**, refresh `interstellar-zcode`, and click **Update** on the plugin.
 
 ## Requirements
 
@@ -62,7 +65,7 @@ To update later: edit the source, bump the version in `.zcode-plugin/plugin.json
 
 ## What has been checked
 
-- 114 copied files are byte-identical to the installed 3.2.0. The only new files are the manifest, `hooks/hooks.json`, this README and `assets/icon.png`.
+- 114 copied files are byte-identical to the installed 3.2.0. The only new files are the manifest, `hooks/hooks.json`, this README, `assets/icon.png` and `assets/hero.jpg`.
 - The plugin-creator file check (manifest JSON, declared resources exist, paths stay inside the plugin, no leftover placeholders) reports 0 errors.
 - ZCode's own validator accepts the manifest: `zcode plugins validate` (CLI 0.18.4, the one bundled with the app) printed "Plugin manifest is valid".
 - ZCode's own marketplace helper accepts the catalog under its fixed name and keeps every catalog field.
