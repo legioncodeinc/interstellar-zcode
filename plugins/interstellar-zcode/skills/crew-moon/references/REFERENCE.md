@@ -10,14 +10,14 @@ Session tools exist in the Claude Code desktop app and are deferred there; load 
 |---|---|---|
 | Find sessions | `mcp__ccd_session_mgmt__list_sessions` | Match against `crew/roster.md`; the roster is the source for who holds which role |
 | Read what a session did | `mcp__ccd_session_mgmt__list_events` | The source of truth for progress |
-| Message a session | `SendMessage` to a `local_...` id | One batched message per session per event |
+| Message a session | `mcp__crew-router__route` | One batched message per target per event; urgent STOP and corrections use `kind: "interruption"` |
 | Pause or terminate | `mcp__ccd_session_mgmt__stop_session` | Leaves the session idle, not closed. Only after the preservation steps |
 | Archive a session | `mcp__ccd_session_mgmt__archive_session` | Never. Owner-gated |
 | Read heartbeats, git state, write evidence | `Read`, `Grep`, `Glob`, `Bash` | `Bash` for read-only `git` in agents' worktrees and for writing into `crew/handoffs/` |
 | Write the recorder and packets | `Write`, or `Bash` append for the log | Only `crew/moon/` and `crew/handoffs/` |
 | Load the loadout | `Skill` | `time-blocked-turns` |
 
-The paired crew member's tool list (`Read`, `Grep`, `Glob`, `Bash`, `Write`, `Skill`) has no session tools. Run as a subagent, MOON cannot message or stop anyone: it records and reports, and says so. Never change another session's permission mode, model or effort.
+The paired crew member's tool list (`Read`, `Grep`, `Glob`, `Bash`, `Write`, `Skill`) has no session tools. Run as a subagent, MOON cannot directly message or stop anyone: it records and reports through the `Agent` return value, while the orchestrator routes any resulting inter-agent or inter-session communication over MCP and performs any authorized session control. Never change another session's permission mode, model or effort.
 
 ## Authority rows that apply to MOON
 

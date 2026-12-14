@@ -80,6 +80,22 @@ test("late mail carries over to the next event", () => {
   assert.ok(!ctx.includes("first wave"));
 });
 
+test("interruption mail jumps a full pending batch", () => {
+  const f = makeFixture();
+  const cfg = loadConfig(f.env);
+  for (let i = 1; i <= LIMITS.maxBatchMessages; i += 1) {
+    route(cfg, { targetRole: "MURPH", sender: "COOP", kind: "progress", text: `queued ${i}`, idempotencyKey: `queued-${String(i).padStart(6, "0")}` });
+  }
+  route(cfg, { targetRole: "MURPH", sender: "TARS", kind: "interruption", text: "STOP and preserve the current work", idempotencyKey: "urgent-stop-0001" });
+
+  const r = runHook(f.env, payloadFor(SESS_A));
+  const ctx = deliveredTexts(r);
+  assert.ok(ctx.includes("kind: interruption"));
+  assert.ok(ctx.includes("STOP and preserve the current work"));
+  assert.ok(ctx.indexOf("STOP and preserve") < ctx.indexOf("queued"), "priority mail is emitted before routine mail");
+  assert.equal(listPendingFor(cfg, SESS_A).pending.length, 1, "one routine message carries to the next event");
+});
+
 test("batch cap: at most five messages per injection, remainder stays pending", () => {
   const f = makeFixture();
   const cfg = loadConfig(f.env);

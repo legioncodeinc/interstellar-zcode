@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   DomainError,
+  countMessages,
   listPendingFor,
   loadConfig,
   markDelivered,
@@ -12,7 +13,7 @@ import {
   sha256,
   validateRouteArgs,
 } from "../src/store.mjs";
-import { LIMITS } from "../src/constants.mjs";
+import { KINDS, LIMITS } from "../src/constants.mjs";
 import { makeFixture, SESS_A, SESS_B, SESS_UNKNOWN, SESS_REGISTRY_ONLY } from "./helpers.mjs";
 
 const cfgOf = (f) => loadConfig(f.env);
@@ -28,14 +29,14 @@ async function assertDomainError(code, fn) {
   assert.fail(`expected DomainError ${code}, nothing threw`);
 }
 
-test("argument validation rejects pointers, oversized text, direct-channel kinds and bad keys", () => {
+test("argument validation rejects pointers, oversized text, unknown kinds and bad keys", () => {
   const base = { targetSessionId: "sess_good-session", sender: "COOP", kind: "progress", text: "x", idempotencyKey: "abcdef12" };
   const cases = [
     [{ ...base, targetSessionId: "../../etc/passwd" }, "targetSessionId"],
     [{ ...base, targetSessionId: "sess/../escape" }, "targetSessionId"],
     [{ ...base, text: "x".repeat(4001) }, "text"],
     [{ ...base, kind: "GATE" }, "kind"],
-    [{ ...base, kind: "gate" }, "kind"],
+    [{ ...base, kind: "not-a-real-kind" }, "kind"],
     [{ ...base, idempotencyKey: "short" }, "idempotencyKey"],
     [{ ...base, idempotencyKey: "has spaces in it 1234" }, "idempotencyKey"],
     [{ ...base, sender: "ROLE THAT SPACES" }, "sender"],
@@ -49,6 +50,9 @@ test("argument validation rejects pointers, oversized text, direct-channel kinds
   }
   const ok = validateRouteArgs({ ...base, text: "x".repeat(4000) });
   assert.equal(ok.errors.length, 0);
+  for (const kind of KINDS) {
+    assert.equal(validateRouteArgs({ ...base, kind }).errors.length, 0, `${kind} must be accepted`);
+  }
 });
 
 test("targetRole resolves through the roster to the exact claimed session", () => {
@@ -101,7 +105,7 @@ test("conflict is global per idempotencyKey, across senders and targets", async 
   assert.equal(still.pending.length, 0, "conflicting write must not leak into another mailbox");
 });
 
-test("mailbox cap: a full target rejects new mail with a domain error", async () => {
+test("mailbox caps reserve bounded interruption capacity per target", async () => {
   const f = makeFixture();
   const cfg = cfgOf(f);
   for (let i = 0; i < LIMITS.maxPendingPerTarget; i += 1) {
@@ -115,6 +119,42 @@ test("mailbox cap: a full target rejects new mail with a domain error", async ()
   }
   await assertDomainError("mailboxFull", () =>
     route(cfg, { targetRole: "MURPH", sender: "MOON", kind: "progress", text: "over cap", idempotencyKey: "over-cap-000001" }));
+
+  for (let i = 0; i < LIMITS.interruptionReservePerTarget; i += 1) {
+    route(cfg, {
+      targetRole: "MURPH",
+      sender: "TARS",
+      kind: "interruption",
+      text: `STOP ${i}`,
+      idempotencyKey: `urgent-key-${String(i).padStart(6, "0")}`,
+    });
+  }
+  const { pending } = listPendingFor(cfg, SESS_A);
+  assert.equal(pending.length, LIMITS.maxPendingPerTarget + LIMITS.interruptionReservePerTarget);
+  assert.equal(pending[0].kind, "interruption", "urgent mail remains first at capacity");
+  await assertDomainError("mailboxFull", () =>
+    route(cfg, { targetRole: "MURPH", sender: "TARS", kind: "interruption", text: "reserve exhausted", idempotencyKey: "urgent-cap-000001" }));
+});
+
+test("routine traffic cannot consume the bounded global interruption reserve", async () => {
+  const f = makeFixture();
+  const cfg = cfgOf(f);
+  route(cfg, { targetRole: "MURPH", sender: "COOP", kind: "progress", text: "seed store", idempotencyKey: "global-seed-0001" });
+  for (let i = 1; i < LIMITS.maxMessagesDir; i += 1) {
+    writeFileSync(join(f.stateRoot, "messages", `global-pad-${String(i).padStart(6, "0")}.json`), "{}");
+  }
+  assert.equal(countMessages(cfg), LIMITS.maxMessagesDir);
+  await assertDomainError("storeFull", () =>
+    route(cfg, { targetRole: "TARS", sender: "COOP", kind: "progress", text: "routine over cap", idempotencyKey: "shared-key-9101" }));
+
+  route(cfg, { targetRole: "TARS", sender: "TARS", kind: "interruption", text: "STOP still fits", idempotencyKey: "shared-key-9102" });
+  assert.equal(countMessages(cfg), LIMITS.maxMessagesDir + 1);
+  for (let i = 1; i < LIMITS.interruptionReserveGlobal; i += 1) {
+    writeFileSync(join(f.stateRoot, "messages", `urgent-pad-${String(i).padStart(6, "0")}.json`), "{}");
+  }
+  assert.equal(countMessages(cfg), LIMITS.maxMessagesDir + LIMITS.interruptionReserveGlobal);
+  await assertDomainError("storeFull", () =>
+    route(cfg, { targetRole: "TARS", sender: "TARS", kind: "interruption", text: "global reserve exhausted", idempotencyKey: "shared-key-9103" }));
 });
 
 test("delivered state is durable and specific: status flips, createdAt preserved", () => {

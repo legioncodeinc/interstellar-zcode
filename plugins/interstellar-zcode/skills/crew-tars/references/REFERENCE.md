@@ -21,9 +21,9 @@ Everything else in `tars-stinger` stands: the five rules, the tick, the CI polle
 
 | Job | Tool |
 |---|---|
-| Offer, find, read, message, stop a session | The chip and session tools in the `tars-stinger` tool map |
+| Offer, find, read, stop a session | The chip and session tools in the `tars-stinger` tool map |
 | Run a crew member where those tools are missing | `Agent` with the role's crew member, top level only |
-| Message a crew member | `SendMessage` to the session id, or to the named agent in fallback mode |
+| Message a crew member | `mcp__crew-router__route` to its role or verified session id; use `kind: "interruption"` for urgent STOP or correction traffic |
 | Write `crew/roster.md` and working notes | `Bash` redirection inside the effort folder only |
 | Spool a ledger entry | `node <crew-protocol>/scripts/ledger.mjs spool` |
 

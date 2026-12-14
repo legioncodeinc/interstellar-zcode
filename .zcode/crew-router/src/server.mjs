@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // crew-router: a bounded stdio MCP server for the Interstellar Coding crew.
-// It exposes ONE tool, "route", that writes one ordinary crew message into one
+// It exposes "route" for all crew messages and "keepalive" for bounded
+// central session probes/wake attempts. Route writes one message into one
 // exact target session's local mailbox. Delivery happens through the existing
 // ZCode SessionStart and UserPromptSubmit additionalContext hooks (hook.mjs).
 // Transport: MCP over stdio, newline-delimited JSON-RPC 2.0.
@@ -17,15 +18,16 @@ import {
   SERVER_VERSION,
 } from "./constants.mjs";
 import { DomainError, loadConfig, route, validateRouteArgs } from "./store.mjs";
+import { keepalive, validateKeepaliveArgs } from "./keepalive.mjs";
 
 const cfg = loadConfig(process.env);
 
 const TOOL_DESCRIPTOR = {
   name: "route",
-  title: "Route one ordinary crew message",
+  title: "Route one crew message",
   description: [
-    "Send one ordinary crew message to one exact local ZCode session. Use it for routine communication between crew sessions, for example progress, notices and handoff pointers.",
-    "Do NOT use it for anything urgent or decisive: owner decisions, blockers, real checkpoint answers, GATE, PASS, FAIL, INTERVENTION, HOLD, DEPLOYED, INCIDENT and deploy verdicts still travel as direct prompts to the target session, never through this relay.",
+    "Send one message to one exact local ZCode session. Use this for ALL communication between crew agents and sessions, including progress, owner decisions, blockers, checkpoints, GATE, PASS, FAIL, INTERVENTION, HOLD, DEPLOYED, INCIDENT, deploy verdicts and corrections. Never fall back to regular chat, SendMessage, SendToSession or direct prompts.",
+    "For urgent STOP or correction traffic, use kind 'interruption'. It has priority in the next mailbox batch. MCP cannot interrupt a running model turn or cancel its tool call: delivery occurs on the target's next SessionStart or UserPromptSubmit hook, so this is priority queued delivery, not immediate preemption.",
     "Side effects: writes one durable JSON message file (mode 0600, atomic rename) into the exact target's mailbox under the state root. The target's own SessionStart or UserPromptSubmit hook delivers it as additionalContext and marks it delivered.",
     "Idempotency: reusing the same idempotencyKey with an identical payload returns the original receipt and writes nothing (safe retry). Reusing the same key with any changed payload returns a conflict error and writes nothing.",
     "Targets resolve only from verified local claims: targetRole resolves through the crew roster's current session claim, targetSessionId must be a session already known to the local beacon registry, roster or relay registry. Caller-provided filesystem paths are never accepted.",
@@ -50,7 +52,7 @@ const TOOL_DESCRIPTOR = {
       },
       kind: {
         type: "string",
-        description: "Message kind. progress, notice and handoff are ordinary crew traffic.",
+        description: "Message category. interruption is highest priority; all crew traffic, including gates and verdicts, uses this route.",
         enum: KINDS,
       },
       text: {
@@ -69,6 +71,33 @@ const TOOL_DESCRIPTOR = {
     required: ["sender", "kind", "text", "idempotencyKey"],
     additionalProperties: false,
     anyOf: [{ required: ["targetRole"] }, { required: ["targetSessionId"] }],
+  },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+};
+
+const KEEPALIVE_TOOL_DESCRIPTOR = {
+  name: "keepalive",
+  title: "Probe and wake crew sessions",
+  description: [
+    "Observe one claimed role/session or the current crew roster in one bounded batch, and attempt at most one host wake/rebind for a stale binding.",
+    "This creates NO mailbox messages, hook deliveries, direct sends, synthetic prompts, target turns, timers, or standby chatter. Routine idle is reported, not converted into model work.",
+    "Without an authorized local host-control bridge, every target reports hostControlUnavailable; heartbeat files alone never count as connected or rebound.",
+    `Limits: ${LIMITS.keepaliveMaxBatch} targets, ${LIMITS.keepaliveTargetTimeoutMs} ms per target, ${LIMITS.keepaliveTotalTimeoutMs} ms total. Repeated calls repeat observations and may retry an unresolved stale binding once; no scheduler or retry loop is started.`,
+  ].join(" "),
+  inputSchema: {
+    type: "object",
+    properties: {
+      targetRole: { type: "string", enum: CREW_ROLES },
+      targetSessionId: { type: "string", pattern: "^sess_[A-Za-z0-9-]{8,128}$" },
+      allCrew: { type: "boolean", const: true },
+    },
+    additionalProperties: false,
+    anyOf: [{ required: ["targetRole"] }, { required: ["targetSessionId"] }, { required: ["allCrew"] }],
   },
   annotations: {
     readOnlyHint: false,
@@ -104,25 +133,28 @@ function summaryLine(out) {
   return `routed ${m.id} from ${m.sender} to ${m.target} (kind: ${m.kind}, status: ${m.status})${tail}`;
 }
 
-function handleCall(msg) {
+async function handleCall(msg) {
   const params = msg.params;
   if (params === null || typeof params !== "object" || Array.isArray(params)) {
     return sendError(msg.id, -32602, "Invalid params: params must be an object");
   }
-  if (params.name !== TOOL_DESCRIPTOR.name) {
+  const isRoute = params.name === TOOL_DESCRIPTOR.name;
+  const isKeepalive = params.name === KEEPALIVE_TOOL_DESCRIPTOR.name;
+  if (!isRoute && !isKeepalive) {
     return sendError(msg.id, -32602, `Invalid params: unknown tool ${String(params.name)}`);
   }
   const args = params.arguments === undefined ? {} : params.arguments;
-  const { errors } = validateRouteArgs(args);
+  const { errors } = isRoute ? validateRouteArgs(args) : validateKeepaliveArgs(args);
   if (errors.length > 0) {
     return sendError(msg.id, -32602, `Invalid params: ${errors.join("; ")}`);
   }
   try {
-    const out = route(cfg, args);
-    sendResult(msg.id, {
-      content: [{ type: "text", text: summaryLine(out) }],
-      structuredContent: { ok: true, duplicate: out.duplicate, via: out.via, message: out.message },
-    });
+    const out = isRoute ? route(cfg, args) : await keepalive(cfg, args);
+    const text = isRoute ? summaryLine(out) : `keepalive ${out.results.length} target(s) via ${out.via}`;
+    const structuredContent = isRoute
+      ? { ok: true, duplicate: out.duplicate, via: out.via, message: out.message }
+      : { ok: true, via: out.via, observations: out.results };
+    sendResult(msg.id, { content: [{ type: "text", text }], structuredContent });
   } catch (e) {
     if (e instanceof DomainError) {
       sendResult(msg.id, {
@@ -136,7 +168,7 @@ function handleCall(msg) {
   }
 }
 
-function dispatch(msg) {
+async function dispatch(msg) {
   switch (msg.method) {
     case "initialize": {
       const requested = msg.params && msg.params.protocolVersion;
@@ -154,7 +186,7 @@ function dispatch(msg) {
     case "ping":
       return sendResult(msg.id, {});
     case "tools/list":
-      return sendResult(msg.id, { tools: [TOOL_DESCRIPTOR] });
+      return sendResult(msg.id, { tools: [TOOL_DESCRIPTOR, KEEPALIVE_TOOL_DESCRIPTOR] });
     case "tools/call":
       return handleCall(msg);
     default:
@@ -183,12 +215,10 @@ function onLine(line) {
   if (msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
     return sendError(msg.id, -32600, "Invalid Request");
   }
-  try {
-    dispatch(msg);
-  } catch (e) {
+  Promise.resolve(dispatch(msg)).catch((e) => {
     log(`internal error on ${msg.method}: ${e && e.stack ? e.stack : String(e)}`);
     sendError(msg.id, -32603, "Internal error");
-  }
+  });
 }
 
 let buffer = "";

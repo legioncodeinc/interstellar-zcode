@@ -18,7 +18,7 @@ import {
   writeSync,
 } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { CREW_ROLES, KINDS, LIMITS, SESSION_ID_RE, SENDER_RE, KEY_RE } from "./constants.mjs";
+import { CREW_ROLES, KINDS, LIMITS, PRIORITY_KINDS, SESSION_ID_RE, SENDER_RE, KEY_RE } from "./constants.mjs";
 
 // Domain failure: returned to the caller as an honest tool error, never as a JSON-RPC protocol error.
 export class DomainError extends Error {
@@ -60,6 +60,7 @@ export function loadConfig(env) {
     beaconDir: env.CREW_ROUTER_BEACON_SESSIONS || null,
     messagesDir: join(stateRoot, "messages"),
     sessionsDir: join(stateRoot, "sessions"),
+    healthFile: join(stateRoot, "health", "keepalive.json"),
   };
 }
 
@@ -108,6 +109,8 @@ function assertNoSymlinks(root, target) {
 
 // --- atomic writes ---------------------------------------------------------
 
+let atomicWriteSequence = 0;
+
 export function atomicWriteJSON(cfg, path, value) {
   const target = assertInside(cfg.stateRoot, path);
   assertNoSymlinks(cfg.stateRoot, target);
@@ -118,7 +121,8 @@ export function atomicWriteJSON(cfg, path, value) {
     throw new DomainError("pathRejected", `unsafe file name: ${base}`);
   }
   const data = JSON.stringify(value);
-  const tmp = join(dir, `.${base}.${process.pid}.${Date.now()}.tmp`);
+  atomicWriteSequence += 1;
+  const tmp = join(dir, `.${base}.${process.pid}.${Date.now()}.${atomicWriteSequence}.tmp`);
   const fd = openSync(tmp, "wx", 0o600);
   try {
     writeSync(fd, data, "utf8");
@@ -231,6 +235,19 @@ export function resolveTarget(cfg, args, now) {
   return { target: sid, via: "role" };
 }
 
+export function listCrewTargets(cfg) {
+  const { claims, ambiguous } = rosterClaims(cfg);
+  const roles = Object.keys(ambiguous);
+  if (roles.length > 0) {
+    throw new DomainError("roleClaimAmbiguous", `allCrew refuses ambiguous roster claims: ${roles.sort().join(", ")}`);
+  }
+  const targets = [...new Set(Object.values(claims))];
+  if (targets.length > LIMITS.keepaliveMaxBatch) {
+    throw new DomainError("batchTooLarge", `allCrew resolved ${targets.length} targets; limit ${LIMITS.keepaliveMaxBatch}`);
+  }
+  return targets.map((target) => ({ target, via: "allCrew" }));
+}
+
 // --- argument validation (schema layer, answers as JSON-RPC -32602) --------
 
 export function validateRouteArgs(args) {
@@ -313,7 +330,13 @@ export function listPendingFor(cfg, target) {
   const { messages, corrupted } = listMessages(cfg);
   const pending = messages
     .filter((m) => m.target === target && m.status === "pending")
-    .sort((a, b) => (a.createdAt === b.createdAt ? String(a.id).localeCompare(String(a.id)) : String(a.createdAt).localeCompare(String(b.createdAt))));
+    .sort((a, b) => {
+      const priority = Number(PRIORITY_KINDS.includes(b.kind)) - Number(PRIORITY_KINDS.includes(a.kind));
+      if (priority !== 0) return priority;
+      return a.createdAt === b.createdAt
+        ? String(a.id).localeCompare(String(b.id))
+        : String(a.createdAt).localeCompare(String(b.createdAt));
+    });
   return { pending, corrupted };
 }
 
@@ -359,14 +382,17 @@ export function route(cfg, args, now = () => new Date()) {
   }
 
   const { pending } = listPendingFor(cfg, target);
-  if (pending.length >= LIMITS.maxPendingPerTarget) {
+  const isInterruption = args.kind === "interruption";
+  const targetLimit = LIMITS.maxPendingPerTarget + (isInterruption ? LIMITS.interruptionReservePerTarget : 0);
+  if (pending.length >= targetLimit) {
     throw new DomainError(
       "mailboxFull",
-      `target mailbox already holds ${pending.length} pending messages (limit ${LIMITS.maxPendingPerTarget})`,
+      `target mailbox already holds ${pending.length} pending messages (limit ${targetLimit} for ${args.kind})`,
     );
   }
-  if (countMessages(cfg) >= LIMITS.maxMessagesDir) {
-    throw new DomainError("storeFull", `message store at its limit of ${LIMITS.maxMessagesDir} entries`);
+  const totalLimit = LIMITS.maxMessagesDir + (isInterruption ? LIMITS.interruptionReserveGlobal : 0);
+  if (countMessages(cfg) >= totalLimit) {
+    throw new DomainError("storeFull", `message store at its limit of ${totalLimit} entries for ${args.kind}`);
   }
   const message = {
     id: `msg-${keyHash.slice(0, 20)}`,
