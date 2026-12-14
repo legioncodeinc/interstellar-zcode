@@ -2,17 +2,35 @@
 // One source of truth. Server, hook and tests all import from here.
 
 export const SERVER_NAME = "crew-router";
-export const SERVER_VERSION = "1.0.0";
+export const SERVER_VERSION = "1.2.0";
 
 // MCP protocol versions this server can speak. Negotiation echoes the client's
 // version when it is in this list, otherwise the server answers with 2025-06-18.
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 export const DEFAULT_PROTOCOL_VERSION = "2025-06-18";
 
-// Ordinary crew traffic only. Direct prompts still carry owner decisions,
-// blockers, GATE, PASS, FAIL, INTERVENTION, HOLD, DEPLOYED, INCIDENT and
-// deploy verdicts; this relay must not be used for those.
-export const KINDS = ["progress", "notice", "handoff"];
+// All crew traffic uses the relay. "interruption" is the priority kind for
+// STOP and corrections; it jumps the mailbox batch but cannot preempt a turn.
+export const KINDS = [
+  "progress",
+  "notice",
+  "handoff",
+  "owner-decision",
+  "blocker",
+  "checkpoint",
+  "gate",
+  "pass",
+  "fail",
+  "verdict",
+  "intervention",
+  "hold",
+  "deployed",
+  "deploy-verdict",
+  "incident",
+  "correction",
+  "interruption",
+];
+export const PRIORITY_KINDS = ["interruption"];
 
 // Crew roles a message can be routed to by name. Resolved against the local
 // roster claim file, never against caller-provided paths.
@@ -41,7 +59,12 @@ export const LIMITS = {
   maxBatchMessages: 5,
   maxBatchChars: 8000,
   maxPendingPerTarget: 200,
+  interruptionReservePerTarget: 20,
   maxMessagesDir: 2000,
+  interruptionReserveGlobal: 200,
+  keepaliveMaxBatch: 10,
+  keepaliveTargetTimeoutMs: 250,
+  keepaliveTotalTimeoutMs: 1500,
   hookStdinCap: 65536,
   maxLineBytes: 262144,
 };

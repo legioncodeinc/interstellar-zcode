@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Client, makeFixture, SESS_A, SESS_UNKNOWN, quietFor } from "./helpers.mjs";
 
@@ -44,8 +44,8 @@ test("tools/list exposes one honest route tool", async () => {
   const c = Client.start(f.env);
   await c.quietlyInit();
   const r = await c.request("tools/list", {});
-  assert.equal(r.result.tools.length, 1);
-  const tool = r.result.tools[0];
+  assert.equal(r.result.tools.length, 2);
+  const tool = r.result.tools.find((candidate) => candidate.name === "route");
   assert.equal(tool.name, "route");
   assert.equal(tool.annotations.readOnlyHint, false);
   assert.equal(tool.annotations.destructiveHint, false);
@@ -53,13 +53,22 @@ test("tools/list exposes one honest route tool", async () => {
   assert.ok(tool.inputSchema.anyOf.length >= 2);
   assert.ok(tool.inputSchema.properties.targetRole.enum.includes("MURPH"));
   assert.ok(tool.inputSchema.properties.targetSessionId.pattern.startsWith("^sess_"));
-  assert.ok(tool.description.includes("GATE"));
+  assert.ok(tool.description.includes("ALL communication"));
+  assert.ok(tool.description.includes("cannot interrupt a running model turn"));
+  assert.ok(tool.inputSchema.properties.kind.enum.includes("gate"));
+  assert.ok(tool.inputSchema.properties.kind.enum.includes("interruption"));
   assert.ok(tool.description.includes("same idempotencyKey"));
   assert.ok(tool.description.includes("Side effects"));
+  const keepaliveTool = r.result.tools.find((candidate) => candidate.name === "keepalive");
+  assert.ok(keepaliveTool);
+  assert.ok(keepaliveTool.description.includes("NO mailbox messages"));
+  assert.ok(keepaliveTool.description.includes("hostControlUnavailable"));
+  assert.equal(keepaliveTool.inputSchema.additionalProperties, false);
+  assert.equal(keepaliveTool.inputSchema.properties.allCrew.const, true);
   await c.stop();
 });
 
-test("tools/call routes an ordinary message to the exact roster-claimed session", async () => {
+test("tools/call routes a crew message to the exact roster-claimed session", async () => {
   const f = makeFixture();
   const c = Client.start(f.env);
   await c.quietlyInit();
@@ -152,7 +161,7 @@ test("schema violations and unknown tools answer -32602", async () => {
   assert.ok(badArgs.error.message.includes("exactly one of targetRole or targetSessionId"));
   const wrongTool = await c.request("tools/call", { name: "bogus", arguments: {} });
   assert.equal(wrongTool.error.code, -32602);
-  const unknownKind = await c.callRoute(routeArgs({ kind: "gate" }));
+  const unknownKind = await c.callRoute(routeArgs({ kind: "not-a-real-kind" }));
   assert.equal(unknownKind.error.code, -32602);
   await c.stop();
 });
@@ -176,6 +185,27 @@ test("registry-verified sessions and direct session targeting work end to end", 
   const r = await c.callRoute(routeArgs({ targetRole: undefined, targetSessionId: SESS_A }));
   assert.equal(r.result.structuredContent.message.target, SESS_A);
   assert.equal(r.result.structuredContent.via, "session");
+  await c.stop();
+});
+
+test("keepalive reports the real unavailable host boundary without touching mailboxes", async () => {
+  const f = makeFixture();
+  const c = Client.start(f.env);
+  await c.quietlyInit();
+  const r = await c.request("tools/call", { name: "keepalive", arguments: { allCrew: true } });
+  assert.equal(r.error, undefined);
+  assert.equal(r.result.structuredContent.ok, true);
+  assert.equal(r.result.structuredContent.observations.length, 2);
+  for (const observation of r.result.structuredContent.observations) {
+    assert.equal(observation.state, "hostControlUnavailable");
+    assert.equal(observation.wakeAttempted, false);
+    assert.equal(observation.wakeSucceeded, false);
+    assert.equal(observation.evidenceCode, "noLocalHostAdapter");
+    assert.ok(observation.observedAt);
+  }
+  const health = JSON.parse(readFileSync(join(f.stateRoot, "health", "keepalive.json"), "utf8"));
+  assert.equal(health.results.length, 2);
+  assert.equal(existsSync(join(f.stateRoot, "messages")), false, "keepalive never creates a mailbox");
   await c.stop();
 });
 

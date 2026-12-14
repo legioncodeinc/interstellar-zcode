@@ -40,7 +40,7 @@ The Interstellar Coding crew was written for Claude Code. On ZCode its skills an
 
 Cross-session messages had the same problem from the other side. A crew update sent to another session arrived as a new user prompt, and a busy session stacked them up.
 
-This repository fixes both for ZCode: a plugin that declares only the hooks this host supports, and a relay that delivers routine traffic as context on the session's next event instead of as another prompt.
+This repository fixes both for ZCode: a plugin that declares only the hooks this host supports, and a relay that delivers all inter-agent and inter-session traffic as context on the session's next event instead of as another prompt.
 
 ## From request to reviewed code
 
@@ -63,7 +63,7 @@ flowchart TD
 
 One chip is one outcome, built as one pull request on its own branch. MURPH reviews the exact commit and answers PASS or FAIL. RANGER merges and deploys only inside the authority you recorded. Nothing here grants permission to commit, push or deploy.
 
-Routine traffic between sessions goes through the relay. Decisions, blockers, gates and verdicts still travel as direct prompts.
+All communication between crew agents and sessions goes through the MCP relay, including decisions, blockers, checkpoints, gates and verdicts. Urgent STOP and correction traffic uses the priority `interruption` kind. MCP cannot preempt a running model turn: interruptions arrive on the target's next session or prompt hook.
 
 ## What to call
 
@@ -96,7 +96,7 @@ A role claims its session when you type its command. The plugin's session-start 
 | **Gate** | MURPH's review of an exact commit: Security first, then Quality, then PASS or FAIL. |
 | **Ledger** | OWEL's append-only record of what the crew decided and did. A hook denies direct edits to it. |
 | **Hook** | A check ZCode runs on session start, on each prompt, and before file edits. |
-| **Relay** | The crew-router: a local tool that delivers routine messages as context, not as prompts. |
+| **Relay** | The crew-router: the required MCP path for all crew messages, delivered as context, not as prompts. |
 
 A role's guide is the skill `crew-<role>` and its agent is `crew-<role>`. KIPP's, for example, are the skill `crew-kipp` and the agent `crew-kipp`.
 
@@ -105,7 +105,7 @@ A role's guide is the skill `crew-<role>` and its agent is `crew-<role>`. KIPP's
 | Component | Version | Skills | Agents | Commands | What it does |
 | --- | --- | ---: | ---: | ---: | --- |
 | [interstellar-zcode](plugins/interstellar-zcode/README.md) | 0.2.1 | 22 | 10 | 11 | The crew for ZCode: the roles, the crew protocol, the commands, and hooks that name only the events this host has. |
-| [crew-router](.zcode/crew-router/README.md) | 1.0.0 | | | | A bounded stdio MCP relay with one tool. Node built-ins, no dependencies, with its own test suite. |
+| [crew-router](.zcode/crew-router/README.md) | 1.2.0 | | | | A bounded stdio MCP relay with route and keepalive tools. Node built-ins, no dependencies, with its own test suite. |
 
 The [catalog](.claude-plugin/marketplace.json) at the repository root exposes the plugin as its own marketplace, `interstellar-zcode`. The crew files are adapted from the Interstellar Coding plugin, version 3.2.0: renamed and reworded, with nothing else changed. Exactly what that means, and what was left out, is in the [plugin's README](plugins/interstellar-zcode/README.md).
 

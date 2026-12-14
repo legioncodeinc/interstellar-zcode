@@ -65,7 +65,7 @@ Outside the Claude Code desktop app the chip and session tools do not load. Then
 
 - Run each crew member as a top-level subagent with the `Agent` tool, using the role's crew member (`crew-<role>`).
 - Subagents cannot spawn subagents. There are no nested spawns, so in this mode TARS spawns everything, BRAND's fix chips included: a BRAND subagent returns the fix-chip brief and TARS starts it.
-- A crew member's message is its final report, or a `SendMessage` to the named agent.
+- A crew member's final report is the `Agent` tool's return value. Any communication relayed between agents or sessions uses `mcp__crew-router__route`, never `SendMessage` or direct chat.
 - Say this to the owner truthfully in one line: the crew is running as subagents of one session, not as separate desktop sessions; the owner cannot talk to each role directly; and any tick or CI watch is self-tracked unless a scheduler was actually configured and verified.
 
 ## Limits
