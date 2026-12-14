@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "interstellar-supervisor-baseline-v1",
+  "implementationVersion": "zcode 0.18.4",
+  "observedOn": "2026-12-14",
+  "scope": "One user-authorized session in one registered ZCode Desktop project",
+  "evidenceTier": "PROVEN",
+  "verification": [
+    {
+      "operation": "zcode --help",
+      "observed": "Help output exposed app-server and --resume <sessionId>."
+    },
+    {
+      "operation": "native runtime/capabilities",
+      "observed": "sessionLifecycleWorkspace and sessionWorkspaceRouting were true."
+    },
+    {
+      "operation": "session/lifecycle/getState before recovery, ensureReady, getState after recovery",
+      "observed": "State changed from unloaded to ready, with a fresh generation and revision. No prompt was submitted."
+    },
+    {
+      "operation": "provider/refreshRegistry with nonempty reason, then session/send with explicit modelSelection",
+      "observed": "Native send was accepted. The matching visible input and assistant response appeared once in each client."
+    },
+    {
+      "operation": "session/events with sessionId and limit",
+      "observed": "Response was an events array. Each returned event had eventId, type, sessionId, timestamp, seq, traceId, and payload."
+    }
+  ],
+  "redaction": {
+    "realSessionIds": "omitted",
+    "providerNames": "omitted",
+    "models": "omitted",
+    "workspacePath": "omitted",
+    "messageText": "generic tagged fixtures only",
+    "credentials": "not used, copied, or included"
+  },
+  "limits": "Single-session feasibility only. This receipt is not evidence of multi-workspace operation, unattended recovery, future-version compatibility, or production readiness."
+}
