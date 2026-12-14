@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // crew-router: a bounded stdio MCP server for the Interstellar Coding crew.
-// It exposes ONE tool, "route", that writes one crew message into one
+// It exposes "route" for all crew messages and "keepalive" for bounded
+// central session probes/wake attempts. Route writes one message into one
 // exact target session's local mailbox. Delivery happens through the existing
 // ZCode SessionStart and UserPromptSubmit additionalContext hooks (hook.mjs).
 // Transport: MCP over stdio, newline-delimited JSON-RPC 2.0.
@@ -17,6 +18,7 @@ import {
   SERVER_VERSION,
 } from "./constants.mjs";
 import { DomainError, loadConfig, route, validateRouteArgs } from "./store.mjs";
+import { keepalive, validateKeepaliveArgs } from "./keepalive.mjs";
 
 const cfg = loadConfig(process.env);
 
@@ -78,6 +80,33 @@ const TOOL_DESCRIPTOR = {
   },
 };
 
+const KEEPALIVE_TOOL_DESCRIPTOR = {
+  name: "keepalive",
+  title: "Probe and wake crew sessions",
+  description: [
+    "Observe one claimed role/session or the current crew roster in one bounded batch, and attempt at most one host wake/rebind for a stale binding.",
+    "This creates NO mailbox messages, hook deliveries, direct sends, synthetic prompts, target turns, timers, or standby chatter. Routine idle is reported, not converted into model work.",
+    "Without an authorized local host-control bridge, every target reports hostControlUnavailable; heartbeat files alone never count as connected or rebound.",
+    `Limits: ${LIMITS.keepaliveMaxBatch} targets, ${LIMITS.keepaliveTargetTimeoutMs} ms per target, ${LIMITS.keepaliveTotalTimeoutMs} ms total. Repeated calls repeat observations and may retry an unresolved stale binding once; no scheduler or retry loop is started.`,
+  ].join(" "),
+  inputSchema: {
+    type: "object",
+    properties: {
+      targetRole: { type: "string", enum: CREW_ROLES },
+      targetSessionId: { type: "string", pattern: "^sess_[A-Za-z0-9-]{8,128}$" },
+      allCrew: { type: "boolean", const: true },
+    },
+    additionalProperties: false,
+    anyOf: [{ required: ["targetRole"] }, { required: ["targetSessionId"] }, { required: ["allCrew"] }],
+  },
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+};
+
 const writeOut = (obj) => {
   try {
     process.stdout.write(`${JSON.stringify(obj)}\n`);
@@ -104,25 +133,28 @@ function summaryLine(out) {
   return `routed ${m.id} from ${m.sender} to ${m.target} (kind: ${m.kind}, status: ${m.status})${tail}`;
 }
 
-function handleCall(msg) {
+async function handleCall(msg) {
   const params = msg.params;
   if (params === null || typeof params !== "object" || Array.isArray(params)) {
     return sendError(msg.id, -32602, "Invalid params: params must be an object");
   }
-  if (params.name !== TOOL_DESCRIPTOR.name) {
+  const isRoute = params.name === TOOL_DESCRIPTOR.name;
+  const isKeepalive = params.name === KEEPALIVE_TOOL_DESCRIPTOR.name;
+  if (!isRoute && !isKeepalive) {
     return sendError(msg.id, -32602, `Invalid params: unknown tool ${String(params.name)}`);
   }
   const args = params.arguments === undefined ? {} : params.arguments;
-  const { errors } = validateRouteArgs(args);
+  const { errors } = isRoute ? validateRouteArgs(args) : validateKeepaliveArgs(args);
   if (errors.length > 0) {
     return sendError(msg.id, -32602, `Invalid params: ${errors.join("; ")}`);
   }
   try {
-    const out = route(cfg, args);
-    sendResult(msg.id, {
-      content: [{ type: "text", text: summaryLine(out) }],
-      structuredContent: { ok: true, duplicate: out.duplicate, via: out.via, message: out.message },
-    });
+    const out = isRoute ? route(cfg, args) : await keepalive(cfg, args);
+    const text = isRoute ? summaryLine(out) : `keepalive ${out.results.length} target(s) via ${out.via}`;
+    const structuredContent = isRoute
+      ? { ok: true, duplicate: out.duplicate, via: out.via, message: out.message }
+      : { ok: true, via: out.via, observations: out.results };
+    sendResult(msg.id, { content: [{ type: "text", text }], structuredContent });
   } catch (e) {
     if (e instanceof DomainError) {
       sendResult(msg.id, {
@@ -136,7 +168,7 @@ function handleCall(msg) {
   }
 }
 
-function dispatch(msg) {
+async function dispatch(msg) {
   switch (msg.method) {
     case "initialize": {
       const requested = msg.params && msg.params.protocolVersion;
@@ -154,7 +186,7 @@ function dispatch(msg) {
     case "ping":
       return sendResult(msg.id, {});
     case "tools/list":
-      return sendResult(msg.id, { tools: [TOOL_DESCRIPTOR] });
+      return sendResult(msg.id, { tools: [TOOL_DESCRIPTOR, KEEPALIVE_TOOL_DESCRIPTOR] });
     case "tools/call":
       return handleCall(msg);
     default:
@@ -183,12 +215,10 @@ function onLine(line) {
   if (msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
     return sendError(msg.id, -32600, "Invalid Request");
   }
-  try {
-    dispatch(msg);
-  } catch (e) {
+  Promise.resolve(dispatch(msg)).catch((e) => {
     log(`internal error on ${msg.method}: ${e && e.stack ? e.stack : String(e)}`);
     sendError(msg.id, -32603, "Internal error");
-  }
+  });
 }
 
 let buffer = "";

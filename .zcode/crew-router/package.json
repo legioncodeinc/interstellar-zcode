@@ -1,1 +1,1 @@
-{"name": "crew-router", "version": "1.1.0", "private": true, "type": "module", "description": "Bounded stdio MCP relay for the Interstellar Coding crew: exact-target mailboxes delivered through ZCode additionalContext hooks.", "scripts": {"test": "node --test tests/*.test.mjs"}}
+{"name": "crew-router", "version": "1.2.0", "private": true, "type": "module", "description": "Bounded stdio MCP relay for the Interstellar Coding crew: exact-target mailboxes delivered through ZCode additionalContext hooks.", "scripts": {"test": "node --test tests/*.test.mjs"}}

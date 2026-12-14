@@ -105,7 +105,7 @@ A role's guide is the skill `crew-<role>` and its agent is `crew-<role>`. KIPP's
 | Component | Version | Skills | Agents | Commands | What it does |
 | --- | --- | ---: | ---: | ---: | --- |
 | [interstellar-zcode](plugins/interstellar-zcode/README.md) | 0.2.1 | 22 | 10 | 11 | The crew for ZCode: the roles, the crew protocol, the commands, and hooks that name only the events this host has. |
-| [crew-router](.zcode/crew-router/README.md) | 1.1.0 | | | | A bounded stdio MCP relay with one tool. Node built-ins, no dependencies, with its own test suite. |
+| [crew-router](.zcode/crew-router/README.md) | 1.2.0 | | | | A bounded stdio MCP relay with route and keepalive tools. Node built-ins, no dependencies, with its own test suite. |
 
 The [catalog](.claude-plugin/marketplace.json) at the repository root exposes the plugin as its own marketplace, `interstellar-zcode`. The crew files are adapted from the Interstellar Coding plugin, version 3.2.0: renamed and reworded, with nothing else changed. Exactly what that means, and what was left out, is in the [plugin's README](plugins/interstellar-zcode/README.md).
 

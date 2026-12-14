@@ -4,12 +4,14 @@
 # Local environment and credential files
 .env
 .env.*
+.envrc
 !.env.example
 !.env.*.example
 !.env.sample
 !.env.*.sample
 *.pem
 *.key
+*.p8
 *.p12
 *.pfx
 *.jks
@@ -22,6 +24,8 @@ secrets/
 secrets.*
 .credentials/
 .credentials.*
+credentials/
+credentials.*
 
 # Dependencies and generated artifacts
 node_modules/
