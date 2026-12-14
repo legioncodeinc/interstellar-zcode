@@ -2,7 +2,7 @@
 // One source of truth. Server, hook and tests all import from here.
 
 export const SERVER_NAME = "crew-router";
-export const SERVER_VERSION = "1.2.0";
+export const SERVER_VERSION = "1.1.0";
 
 // MCP protocol versions this server can speak. Negotiation echoes the client's
 // version when it is in this list, otherwise the server answers with 2025-06-18.
@@ -62,9 +62,6 @@ export const LIMITS = {
   interruptionReservePerTarget: 20,
   maxMessagesDir: 2000,
   interruptionReserveGlobal: 200,
-  keepaliveMaxBatch: 10,
-  keepaliveTargetTimeoutMs: 250,
-  keepaliveTotalTimeoutMs: 1500,
   hookStdinCap: 65536,
   maxLineBytes: 262144,
 };

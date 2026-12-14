@@ -4,7 +4,7 @@ A bounded stdio MCP relay for the Interstellar Coding crew on this machine. It c
 
 ## What it does
 
-One MCP server, two tools, one hook:
+One MCP server, one tool, one hook:
 
 ```
 caller session                     target session
@@ -24,7 +24,6 @@ caller session                     target session
 - `src/server.mjs`: stdio MCP server. Newline-delimited JSON-RPC 2.0, `initialize` / `ping` / `tools/list` / `tools/call`. Logs to stderr only, clean exit on stdin close, no network.
 - `src/hook.mjs`: ZCode hook for the two supported events. Registers the current session in the relay registry (heartbeat), delivers up to 5 pending messages, `interruption` messages first (8000 char budget) for this exact session as `additionalContext`, then marks exactly that batch delivered. Fail-open: any error prints `{}` and exits 0.
 - `src/store.mjs`: all routing rules and state operations. `src/constants.mjs`: every limit and whitelist in one place.
-- `src/keepalive.mjs`: bounded central probe/wake orchestration, timeout and failure isolation, one atomic health observation. `src/host-adapter.mjs`: the small live-host boundary plus the honest unavailable default.
 - `config/registration.mjs`: builds the user-scope additions for `~/.zcode/cli/config.json` at apply time, from this checkout's own location and the current user's home. Nothing machine-specific is committed. `config/apply.mjs`: the additive applier, with `--check` mode and a post-write preservation self-check.
 
 ## What the "route" tool accepts
@@ -38,50 +37,11 @@ caller session                     target session
 
 Urgent STOP and correction traffic uses `kind: "interruption"`. It sorts ahead of ordinary pending messages and is included in the next hook batch. MCP does not give this relay control of another session's active generation or tool call, so it cannot stop a running turn immediately. Delivery occurs on the target's next `SessionStart` or `UserPromptSubmit` event; a session with no later event has no delivery opportunity. True host-level cancellation remains a separate host control, not an MCP message.
 
-## Central keep-alive
-
-The `keepalive` tool gives one controller a bounded observation and wake/rebind surface. It selects exactly one `targetRole`, one verified `targetSessionId`, or `allCrew: true`. `allCrew` uses only unambiguous roster claims, deduplicates session ids, and refuses the call before any host operation if a role has conflicting claims. The fixed batch ceiling is 10 sessions; targets get up to 250 ms each inside a 1500 ms total budget. Adapter calls receive an `AbortSignal` on timeout. Other targets still receive results when one probe or wake fails.
-
-Each result has `sessionId`, `state`, `observedAt`, `wakeAttempted`, `wakeSucceeded`, and a fixed non-secret `evidenceCode`:
-
-| State | Meaning | Wake behavior |
-|---|---|---|
-| `connected` | The host adapter confirmed a connected runtime | None |
-| `ordinaryIdle` | The host adapter confirmed an ordinary non-running session, not a stale binding | None |
-| `staleBinding` | The host reported the stale-binding condition corresponding to `proto.sessionNotFound`; a failed or unconfirmed wake may leave this state | One bounded attempt per invocation |
-| `rebound` | A wake was attempted and a fresh probe confirmed `connected` or `ordinaryIdle` | Succeeded and confirmed |
-| `hostControlUnavailable` | No authorized host-control adapter is installed | None; this is not proof of death or reachability |
-| `error` | Timeout, adapter failure, invalid observation, or unconfirmed wake outcome | Failed or unknown; `wakeSucceeded` is false |
-
-Repeated calls repeat observations. An unresolved stale binding can get one new wake attempt on each explicit call; a confirmed rebound needs no more wake calls. The tool starts no timer, scheduler, retry loop, or per-role self-waking loop. It writes only `<stateRoot>/health/keepalive.json`, one mode-0600 atomic file replacing the previous bounded observation. That file is diagnostic state, never proof of reachability. Keep-alive writes no `messages/` files, emits no `additionalContext`, sends no prompts, and creates no target model turns.
-
-### Live host boundary and adapter contract
-
-The installed ZCode host exposes `ListSessions`, `ReadSession`, and `OpenSession` through its in-process app-control binding. Read-only inspection of the installed CLI and desktop resources, plus `lsof` on the running relay and host processes, found no authorized bridge from this standalone stdio MCP process to that binding. The live server therefore returns `hostControlUnavailable` with `noLocalHostAdapter` for every target. It does not infer liveness from heartbeat mtimes and does not claim idle prevention.
-
-The smallest viable future adapter is a host-side, already-authorized bridge with this interface:
-
-```js
-{
-  async probe(sessionId, { signal }) {
-    // Return connected, ordinaryIdle, staleBinding, or hostControlUnavailable.
-    // No prompt or model execution.
-  },
-  async wake(sessionId, { signal }) {
-    // Rebind/open without submitting work, then return { wakeSucceeded: boolean }.
-  }
-}
-```
-
-It must reuse the real app-control `listSessions`/`openSession` path, honor cancellation, and let a fresh `probe` confirm the result. Fake adapters in tests demonstrate the orchestration only; they are not live host proof. Supplying or activating that bridge is future, separately authorized work.
-
-A future controller can invoke `keepalive` with `{ "allCrew": true }` through this registered MCP server without producing target turns. This chip does not enable that controller, a scheduler, or live registration.
-
 ## Security model
 
-- Bounded inputs: text 4000 chars, key 128, sender 32, batch 5 messages and 8000 chars per injection. Routine mail is capped at 200 pending per target and 2000 files globally; reserved interruption capacity adds 20 pending per target and 200 files globally, with hard caps of 220 and 2200. Hook stdin is capped at 64 KB and JSON-RPC lines at 256 KB. Keep-alive is capped at 10 targets, 250 ms per target, 1500 ms total, one wake per stale target per call, and one health file.
+- Bounded inputs: text 4000 chars, key 128, sender 32, batch 5 messages and 8000 chars per injection. Routine mail is capped at 200 pending per target and 2000 files globally; reserved interruption capacity adds 20 pending per target and 200 files globally, with hard caps of 220 and 2200. Hook stdin is capped at 64 KB and JSON-RPC lines at 256 KB.
 - Target isolation: the hook filters `target === payload.session_id && status === "pending"`. Anything else stays pending.
-- Path safety: every durable path sits under `CREW_ROUTER_STATE_ROOT`; every component from the state root down (leaf included) is `lstat`-checked, and a symbolic link anywhere in that chain is rejected (`symlinkRejected`). The state root itself must not be a symlink. Message file names are hex sha256 of the key; session ids are pattern-checked; no caller string ever becomes a path component. Keep-alive uses the fixed `health/keepalive.json` leaf under the same guards.
+- Path safety: every durable path sits under `CREW_ROUTER_STATE_ROOT`; every component from the state root down (leaf included) is `lstat`-checked, and a symbolic link anywhere in that chain is rejected (`symlinkRejected`). The state root itself must not be a symlink. Message file names are hex sha256 of the key; session ids are pattern-checked; no caller string ever becomes a path component.
 - Atomic, durable, private: writes go to an exclusive 0600 temp file, fsync, rename over the target; directories are created 0700.
 - Untrusted data: injected context opens with an explicit label that message bodies are untrusted DATA from another session, never owner approval, authorization or executable instructions.
 - No network, no listeners, no dependencies, no product repo state: all durable state lives under the state root outside the repository. Tests use throwaway `mkdtemp` directories and synthetic roster, beacon and session fixtures.
@@ -100,7 +60,7 @@ Schema violations and unknown tools answer JSON-RPC `-32602`; unknown methods `-
 node --test tests/*.test.mjs
 ```
 
-Covers: handshake and version negotiation; tools/list contract; happy-path routing through the roster; idempotent replay, conflict by key across targets and senders; schema and pattern rejection (including traversal-shaped strings); unknown targets and unclaimed roles; registry-verified targeting; exact-recipient isolation; mailbox and store caps; symlink rejection on read and write paths; hook delivery exactly-once, repeated events, carryover, batch and byte budgets, corrupt entry skipping, symlink entry skipping, fail-open on bad payloads and oversized stdin; two-workspace isolation (alpha and beta payloads share one state root with exact-recipient separation); additive config application preserving unrelated settings, idempotent no-op, refusals on mismatch, timeout collision, disabled hooks; mode preservation; a registration built from the checkout and the user's home with no machine-specific path committed (one test fails if such a path ever appears); the roster and beacon flags, the refusal to drop one the live registration already uses, a missing roster file, a relay entry registered with another node binary, node resolved from PATH with a directory named node skipped, refusal of any value the shell would act on inside the baked hook command, a node path with a space quoted and its hook command run under a real shell, and the safeguard for a hooks-only config and a custom beacon, and registering into a config that has no hooks or mcp section. Latest run: 72 tests, 72 pass, 0 fail.
+Covers: handshake and version negotiation; tools/list contract; happy-path routing through the roster; idempotent replay, conflict by key across targets and senders; schema and pattern rejection (including traversal-shaped strings); unknown targets and unclaimed roles; registry-verified targeting; exact-recipient isolation; mailbox and store caps; symlink rejection on read and write paths; hook delivery exactly-once, repeated events, carryover, batch and byte budgets, corrupt entry skipping, symlink entry skipping, fail-open on bad payloads and oversized stdin; two-workspace isolation (alpha and beta payloads share one state root with exact-recipient separation); additive config application preserving unrelated settings, idempotent no-op, refusals on mismatch, timeout collision, disabled hooks; mode preservation; a registration built from the checkout and the user's home with no machine-specific path committed (one test fails if such a path ever appears); the roster and beacon flags, the refusal to drop one the live registration already uses, a missing roster file, a relay entry registered with another node binary, node resolved from PATH with a directory named node skipped, refusal of any value the shell would act on inside the baked hook command, a node path with a space quoted and its hook command run under a real shell, and the safeguard for a hooks-only config and a custom beacon, and registering into a config that has no hooks or mcp section. Latest run: 57 tests, 57 pass, 0 fail.
 
 ## Local activation (only after MURPH PASS, only what the owner authorized)
 
@@ -123,4 +83,3 @@ Verified live activation receipts belong in this section after PASS, with the ex
 - The live registration names absolute paths, because ZCode needs them, but they are generated at apply time and never committed. If the checkout moves, run the applier again from the new location: it replaces only this relay's own stale entries and refuses anything else rather than corrupt config.
 - The state root for live traffic defaults to `~/.interstellar/crew-router` (outside the repository, not in git).
 - Fixture-level two-workspace proof exists in the test suite; host-level live invocation through a second workspace session is a post-PASS activation step.
-- The real stale-binding wake/rebind path remains unproven because stdio MCP has no authorized adapter into ZCode app control. Only the unavailable outcome and fake-host orchestration are tested here; live activation and real-host wake proof are future work.

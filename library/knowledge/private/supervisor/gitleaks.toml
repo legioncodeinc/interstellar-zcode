@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "One intentional public signature-vector workspace identifier, not a secret."
+paths = ['''library/knowledge/private/supervisor/10-operator-enrollment-proof-and-reconciliation\.md$''']
+stopwords = ['''ws1_0123456789abcdef0123''']
