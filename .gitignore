@@ -36,3 +36,6 @@ coverage/
 .next/
 out/
 .output/
+
+# Supervisor runtime state and generated handoff artifacts
+.tars/
