@@ -82,9 +82,13 @@ To update later: edit the source, bump the version in `.zcode-plugin/plugin.json
 
 ## Interstellar Supervisor on macOS
 
+The Desktop extension requests **Read and change sessions** (`sessions.write`). In ZCode, open the command center and choose **Reload extensions** after updating the plugin. If Interstellar shows **Needs permission**, use **Grant**. Leave your current tasks open. Session access is managed by ZCode. The supervisor never writes ZCode’s grant records.
+
 Create a task in a trusted ZCode project. Use the Supervisor menu bar icon to select **Bind Workspace…**, choose the project and model, and confirm one verification turn. Under **Workspaces** choose the project and **Start Crew…**. This starts a TARS and COOP pair. Each role has its own identity and a dedicated task. The role hook supplies the signed message client only to an enrolled task.
 
 **Test Crew…** requests two model replies and checks both signed routes and mailboxes. **Check connections** performs recovery without a model prompt. A global MCP connection alone grants no crew authority.
+
+For new tasks and messages the supervisor calls the Desktop extension over a private local socket. The extension checks the registered workspace, calls ZCode’s session API, and checks the returned operation. Task creation and handoffs stop if the extension is missing, access was revoked or the selected task is busy. Check the existing task and the mailbox before trying again if delivery is uncertain. The supervisor does not send a second copy through a standalone app server.
 
 ## What has been checked
 

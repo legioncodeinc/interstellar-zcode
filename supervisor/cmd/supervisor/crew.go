@@ -139,7 +139,7 @@ func (d *desktopController) startCrew(ctx context.Context, key string) (string, 
 	if err != nil {
 		return "Roles were claimed. Recovery is paused.", err
 	}
-	return b.DisplayName + "\nTARS and COOP are enrolled. Check Workspaces for readiness. Open the dedicated tasks in ZCode. If the sidebar is stale, reopen ZCode after active work finishes.", nil
+	return b.DisplayName + "\nTARS and COOP are enrolled. Check Workspaces for readiness. The new tasks are in your ZCode project.", nil
 }
 
 func (d *desktopController) startMember(ctx context.Context, b workspace.Binding, actor *workspace.Actor, role string, model nativeprotocol.ModelSelection) (string, error) {
@@ -163,25 +163,13 @@ func (d *desktopController) startMember(ctx context.Context, b workspace.Binding
 			return "host check", api.Reject("nativeHostUnavailable")
 		}
 		defer closeDesktop(conn)
-		id, _, err := conn.CreateDesktopSession(ctx, &model)
+		anchor, _, err := conn.DesktopCatalog(ctx)
 		if err != nil {
-			return "task creation", err
+			return "Desktop project lookup", err
 		}
-		input, err := nativeprotocol.NewInputID()
+		id, _, err := d.createInDesktop(ctx, b.Workspace.WorkspacePath, anchor, role, model)
 		if err != nil {
-			return "input creation", err
-		}
-		content := fmt.Sprintf("Interstellar %s · %s. You are the %s role in this ZCode workspace. TARS coordinates work and COOP implements delegated tasks. Use only the authenticated interstellar-supervisor route tool for crew messages. Do not call tools or edit files during this welcome check. Reply exactly %s_READY.", role, b.DisplayName, role, role)
-		receipt, err := conn.Send(ctx, nativeprotocol.SendRequest{SessionID: id, InputID: input, Content: content, ModelSelection: model, ProviderRefreshReason: "Interstellar crew start", RequireNextStateRevision: true})
-		if err != nil || !receipt.Accepted || receipt.InputID != input {
-			return "welcome admission", api.Reject("crewWelcomeUnconfirmed")
-		}
-		reply, err := conn.WaitForReply(ctx, id, input)
-		if err != nil {
-			return "welcome response", err
-		}
-		if strings.TrimSpace(reply) != role+"_READY" {
-			return "role confirmation", api.Reject("unexpectedCrewReply")
+			return "Desktop welcome turn", err
 		}
 		exe, err := os.Executable()
 		if err != nil {
@@ -371,11 +359,11 @@ func (d *desktopController) checkCrew(ctx context.Context, key string) (string, 
 			return "Expected one mailbox record.", api.Reject("reconcileRequired")
 		}
 		item := box.Messages[0]
-		if item.MessageID != receipt.Message.MessageID || item.Text != request || item.TargetSessionID != to.Session || item.Receipt == nil || !item.Receipt.Confirmed || !strings.HasPrefix(item.Receipt.NativeOperationID, "input:") {
+		if item.MessageID != receipt.Message.MessageID || item.Text != request || item.TargetSessionID != to.Session || item.Receipt == nil || !item.Receipt.Confirmed || !strings.HasPrefix(item.Receipt.NativeOperationID, "desktop:") {
 			return "Message evidence mismatch.", api.Reject("reconcileRequired")
 		}
 		bounded, cancel := context.WithTimeout(ctx, 90*time.Second)
-		err = d.service.CheckCrewReply(bounded, key, to.Session, strings.TrimPrefix(item.Receipt.NativeOperationID, "input:"), expected)
+		err = d.bridge.WaitForOperation(bounded, b.Workspace.WorkspacePath, to.Session, strings.TrimPrefix(item.Receipt.NativeOperationID, "desktop:"), expected)
 		cancel()
 		if err != nil {
 			return to.Role + " reply unconfirmed.", err

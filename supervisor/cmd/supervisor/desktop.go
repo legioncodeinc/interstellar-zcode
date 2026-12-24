@@ -12,6 +12,7 @@ import (
 	"github.com/legioncodeinc/interstellar-supervisor/internal/api"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/auth"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/core"
+	"github.com/legioncodeinc/interstellar-supervisor/internal/ipc"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/nativeprotocol"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/setup"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/store"
@@ -20,6 +21,7 @@ import (
 )
 
 type desktopController struct {
+	bridge  *ipc.Desktop
 	service *core.Service
 	state   *store.Store
 	manager *workspace.Manager
@@ -129,7 +131,7 @@ func (d *desktopController) bindWorkspace(ctx context.Context) (string, error) {
 	if len(choices) == 0 {
 		return "No new projects found. Open the folder in ZCode and send a first message, then try Bind Workspace again.", nil
 	}
-	i := tray.Choose("Bind Workspace", "Choose a trusted local ZCode project. The next step opens a new verification task. Existing conversations are left alone.", "Choose Model", labels)
+	i := tray.Choose("Bind Workspace", "Choose a trusted local ZCode project. The next step lists the available models. Existing conversations are left alone.", "Choose Model", labels)
 	if i < 0 || i >= len(choices) {
 		return "", nil
 	}
@@ -143,9 +145,9 @@ func (d *desktopController) bindWorkspace(ctx context.Context) (string, error) {
 	if err != nil || verified != b {
 		return "The folder has no unique ZCode project.", api.Reject("workspaceScopeRejected")
 	}
-	_, models, err := c.CreateDesktopSession(ctx, nil)
+	anchor, models, err := c.DesktopCatalog(ctx)
 	if err != nil {
-		return "Could not open a verification task.", err
+		return "Open an idle ZCode task for this project before selecting a model.", err
 	}
 	labels = nil
 	for _, m := range models {
@@ -159,18 +161,16 @@ func (d *desktopController) bindWorkspace(ctx context.Context) (string, error) {
 		return "", nil
 	}
 	m := models[j]
-	// A new task's session/read inventory is scoped to its initial model.
-	// The discovery task stays empty and receives no work.
-	id, _, err := c.CreateDesktopSession(ctx, &m)
+	id, q, err := d.createInDesktop(ctx, b.WorkspacePath, anchor, "VERIFY", m)
 	if err != nil {
-		return "Could not create a task with the selected model.", err
+		return "Desktop could not confirm the verification task.", err
 	}
 	key, err := desktopWorkspaceKey(b)
 	if err != nil {
 		return "Invalid workspace identity.", err
 	}
 	args := []string{"--apply", "--state-root", d.state.Root(), "--workspace", b.WorkspacePath, "--host-workspace-key", b.WorkspaceKey, "--display-name", filepath.Base(b.WorkspacePath), "--session-id", id, "--role", "TARS", "--zcode-command", pack.ExecutablePath, "--package-approval", pack.PackageApprovalPath, "--package-metadata", pack.PackageMetadataPath, "--model-provider", m.ProviderID, "--model-id", m.ModelID, "--reasoning-level", m.Options.ReasoningLevel, "--intentional-turns", "1"}
-	live := &nativeSetupVerificationHost{host: c, connect: connectNativeSetupHost}
+	live := &nativeSetupVerificationHost{host: c, connect: connectNativeSetupHost, challenge: q}
 	if err := runSetup(args, live); err != nil {
 		return "ZCode verification failed. No crew was started.", err
 	}
@@ -178,7 +178,7 @@ func (d *desktopController) bindWorkspace(ctx context.Context) (string, error) {
 	if err != nil || !binding.Enabled || !binding.InteractiveCompatible {
 		return "Could not confirm the saved binding.", api.Reject("workspaceVerificationRequired")
 	}
-	if err = registerOne(d.service, d.state, d.manager, d.engine, d.config, binding); err != nil {
+	if err = registerOne(d.service, d.state, d.manager, d.engine, d.config, binding, d.bridge); err != nil {
 		return "Binding saved. Service registration failed.", err
 	}
 	return fmt.Sprintf("%s is bound and interactive.\n\nOpen Workspaces → %s → Start Crew to launch TARS and COOP.", binding.DisplayName, binding.DisplayName), nil

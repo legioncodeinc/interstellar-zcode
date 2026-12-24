@@ -307,6 +307,9 @@ func (c *Connection) modelSnapshot(ctx context.Context, sessionID string) (json.
 	// Desktop can restore lastUsed without a current selection. session/read
 	// lists only the current model. Resume the same ready session to obtain
 	// its full inventory without changing its selected model.
+	return c.resumeModelSnapshot(ctx, sessionID)
+}
+func (c *Connection) resumeModelSnapshot(ctx context.Context, sessionID string) (json.RawMessage, error) {
 	full, _, err := c.call(ctx, "session/resume", struct {
 		SessionID string           `json:"sessionId"`
 		Workspace WorkspaceBinding `json:"workspace"`

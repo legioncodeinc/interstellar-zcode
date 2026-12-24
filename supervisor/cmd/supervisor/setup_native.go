@@ -35,6 +35,7 @@ type nativeSetupConnection interface {
 }
 
 type nativeSetupVerificationHost struct {
+	challenge  *desktopChallenge
 	options    setupOptions
 	connect    nativeSetupConnector
 	connectErr error
@@ -197,6 +198,9 @@ func (h *nativeSetupVerificationHost) VerifyBidirectionalHistory(ctx context.Con
 	}
 	if h.options.intentionalTurns == 0 {
 		return false, nil
+	}
+	if h.challenge != nil {
+		return h.checkDesktopProof(ctx, host)
 	}
 	for turn := 0; turn < h.options.intentionalTurns; turn++ {
 		if err := h.verifyIntentionalTurn(ctx, host, turn); err != nil {

@@ -175,3 +175,24 @@ func (c *Connection) DesktopProjects(ctx context.Context) ([]WorkspaceBinding, e
 	}
 	return result, nil
 }
+
+// DesktopCatalog looks up a registered project through its existing idle
+// task. Model discovery never creates a second, invisible session.
+func (c *Connection) DesktopCatalog(ctx context.Context) (string, []ModelSelection, error) {
+	rows, err := c.ListSessions(ctx, c.binding, maxMessages)
+	if err != nil {
+		return "", nil, err
+	}
+	for _, row := range rows {
+		if row.Status != "idle" {
+			continue
+		}
+		raw, err := c.resumeModelSnapshot(ctx, row.SessionID)
+		if err != nil {
+			return "", nil, err
+		}
+		choices, err := decodeAvailableModels(raw)
+		return row.SessionID, choices, err
+	}
+	return "", nil, errorf(CodeWorkspaceRejected, "no idle project task")
+}

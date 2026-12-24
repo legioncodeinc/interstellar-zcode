@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/api"
+	"github.com/legioncodeinc/interstellar-supervisor/internal/ipc"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/nativeprotocol"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/workspace"
 	"testing"
@@ -40,5 +41,21 @@ func TestDesktopDeliveryRequiresUniqueInputAndLiveGeneration(t *testing.T) {
 	}
 	if host.sendCalls != 0 {
 		t.Fatal("delivery check resent a message")
+	}
+}
+
+func TestDisconnectedDesktopCannotSendThroughAnotherHost(t *testing.T) {
+	f := newRuntimeFixture(t)
+	f.backends["a"].desktop = &ipc.Desktop{}
+	_, err := f.clients["a:tars"].call(f.ctx, "route", map[string]any{"targetRole": "COOP", "kind": "handoff", "text": "Desktop only", "idempotencyKey": "desktop-only-request"})
+	if err == nil {
+		t.Fatal("reported delivery without Desktop")
+	}
+	if len(f.hosts["a"].sentText()) != 0 {
+		t.Fatal("unexpected second transport")
+	}
+	mail := readMessages(t, f.clients["a:coop"])
+	if len(mail) != 1 || mail[0].State != workspace.PendingRetry || mail[0].Receipt != nil {
+		t.Fatal("disconnected Desktop did not preserve unsent work")
 	}
 }

@@ -20,5 +20,20 @@
     "./agents/crew-ranger.md",
     "./agents/crew-tars.md"
   ],
-  "hooks": "./hooks/hooks.json"
+  "hooks": "./hooks/hooks.json",
+  "extension": {
+    "engines": {
+      "zcode": "^1.2.0"
+    },
+    "main": "./scripts/desktop-extension.mjs",
+    "activationEvents": [
+      "onAvailable"
+    ],
+    "grants": [
+      "sessions.write"
+    ],
+    "protocols": {
+      "sessions": 1
+    }
+  }
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/legioncodeinc/interstellar-supervisor/internal/api"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/auth"
+	"github.com/legioncodeinc/interstellar-supervisor/internal/ipc"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/nativeprotocol"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/workspace"
 )
@@ -67,6 +68,26 @@ func (b *Backend) route(ctx context.Context, authenticated auth.AuthenticatedCon
 	if err != nil {
 		return nil, err
 	}
+	if b.desktop != nil {
+		// Only Desktop can publish into the open renderer and task index. Never
+		// fall through to a standalone app-server after a rejected or unknown write.
+		result, err := b.desktop.Call(ctx, ipc.DesktopRequest{Action: "send", Path: binding.Workspace.WorkspacePath, SessionID: claim.SessionID, RequestID: metadata.MessageID, Prompt: params.Text})
+		if err != nil || result.SessionID != claim.SessionID || result.CommandID == "" || len(result.CommandID) > 240 {
+			if err == nil {
+				err = api.Reject("desktop-mismatch")
+			}
+			code := api.ErrorCode(err)
+			switch code {
+			case "desktop-busy", "desktopDisconnected", "desktop-not-granted", "desktop-unavailable", "desktop-forbidden", "desktop-rejected", "desktop-missing":
+				b.failAfterSend(actor, recipient, current, api.Reject(nativeprotocol.CodeRuntimeNotReady))
+			default:
+				b.failAfterSend(actor, recipient, current, api.Reject(nativeprotocol.CodeReconcileRequired))
+			}
+			return nil, err
+		}
+		receipt.Via = "desktop"
+		return b.recordDelivery(actor, recipient, current, receipt, "desktop:"+result.CommandID)
+	}
 	sendReceipt, err := b.sendToHost(ctx, actor, claim, params.Text)
 	if err == nil && (!sendReceipt.Accepted || sendReceipt.SessionID != claim.SessionID) {
 		err = api.Reject(nativeprotocol.CodeReconcileRequired)
@@ -82,11 +103,14 @@ func (b *Backend) route(ctx context.Context, authenticated auth.AuthenticatedCon
 	if sendReceipt.NativeOperationID == "" && sendReceipt.InputID != "" {
 		sendReceipt.NativeOperationID = "input:" + sendReceipt.InputID
 	}
+	return b.recordDelivery(actor, recipient, current, receipt, sendReceipt.NativeOperationID)
+}
+func (b *Backend) recordDelivery(actor WorkspaceActor, recipient workspace.Recipient, current workspace.Message, receipt workspace.RouteReceipt, operation string) (json.RawMessage, error) {
 	acknowledged := b.now().UTC().Format(time.RFC3339Nano)
-	current, err = b.transition(actor, workspace.TransitionRequest{
+	current, err := b.transition(actor, workspace.TransitionRequest{
 		MessageID: current.MessageID, From: workspace.Sending, To: workspace.Delivered,
 		ExpectedSequence: current.Sequence, Recipient: recipient,
-		Receipt: &workspace.DeliveryReceipt{NativeOperationID: sendReceipt.NativeOperationID, AcknowledgedAt: acknowledged, Confirmed: true},
+		Receipt: &workspace.DeliveryReceipt{NativeOperationID: operation, AcknowledgedAt: acknowledged, Confirmed: true},
 	})
 	if err != nil {
 		return nil, err

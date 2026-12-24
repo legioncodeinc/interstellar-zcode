@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
+import { realpathSync } from 'node:fs';
+import { perform } from './desktop-extension.mjs';
+
+const path=realpathSync(tmpdir());
+const session={kind:'app',workspacePath:path,sessionId:'sess_local',project:{kind:'app',projectId:'local'}};
+const base={path,sessionId:session.sessionId,action:'send',prompt:'hello',requestId:'request-0001'};
+
+function fixture(){
+ const sent=[];
+ const api={
+   async readSession(input){
+     if(input.view==='messages')return {view:'messages',session,messages:[{role:'assistant',text:'READY'}]};
+     return {view:'summary',summary:{session,availableActions:['sendToSession'],status:'idle'}};
+   },
+   async createSession(input){return {...await this.sendToSession(input),creation:'created',firstInput:'accepted'};},
+   async sendToSession(input){
+     sent.push(input);
+     return {requestId:input.requestId,session,operation:{session,sessionId:session.sessionId,commandId:'op-1'},admission:'accepted',delivery:'start_now'};
+   },
+   async waitSessions({operations}){return {operations:[{operation:operations[0],status:'completed'}]};}
+ };
+ return {sent,api};
+}
+test('a signed request reaches one exact Desktop owner and wait never resends it',async()=>{
+ const {api,sent}=fixture();
+ const out=await perform(api,base);
+ assert.deepEqual(sent,[{session,prompt:'hello',requestId:'request-0001'}]);
+ assert.equal(out.commandId,'op-1');
+ const done=await perform(api,{...base,action:'wait',commandId:'op-1',prompt:'READY'});
+ assert.equal(done.state,'completed');
+ await assert.rejects(perform(api,{...base,action:'wait',commandId:'op-1',prompt:'MISSING'}),{code:'mismatch'});
+ assert.equal(sent.length,1);
+});
+test('creation binds to the exact registered project and model',async()=>{
+ const {api,sent}=fixture();
+ await perform(api,{...base,action:'create',anchorId:session.sessionId,model:'provider/model$low'});
+ assert.deepEqual(sent,[{project:session.project,model:'provider/model$low',prompt:'hello',requestId:'request-0001'}]);
+});
+test('do not write to wrong, archived or busy tasks or retry an uncertain operation',async()=>{
+ for (const delta of [{archived:true},{status:'running'},{availableActions:[]},{session:{...session,workspacePath:'/unrelated'}},{session:{...session,sessionId:'sess_other'}}]){
+  const {api,sent}=fixture();
+  const orig=api.readSession;
+  api.readSession=async input=>{const r=await orig(input);Object.assign(r.summary,delta);return r;};
+  await assert.rejects(perform(api,base));
+  assert.equal(sent.length,0);
+ }
+ const {api,sent}=fixture();
+ api.waitSessions=async()=>{throw new Error('disconnected')};
+ await assert.rejects(perform(api,base));assert.equal(sent.length,1);
+});

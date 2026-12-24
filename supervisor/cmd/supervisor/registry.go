@@ -10,6 +10,7 @@ import (
 	"github.com/legioncodeinc/interstellar-supervisor/internal/auth"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/bootstrap"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/core"
+	"github.com/legioncodeinc/interstellar-supervisor/internal/ipc"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/nativeprotocol"
 	supervisorRuntime "github.com/legioncodeinc/interstellar-supervisor/internal/runtime"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/setup"
@@ -17,7 +18,7 @@ import (
 	"github.com/legioncodeinc/interstellar-supervisor/internal/workspace"
 )
 
-func registerWorkspaces(service *core.Service, stateRoot string, config setup.Config) (*store.Store, *workspace.Manager, *auth.Engine, error) {
+func registerWorkspaces(service *core.Service, stateRoot string, config setup.Config, bridge *ipc.Desktop) (*store.Store, *workspace.Manager, *auth.Engine, error) {
 	state, err := store.Open(stateRoot)
 	if err != nil {
 		return nil, nil, nil, api.Reject("storageRejected")
@@ -62,7 +63,7 @@ func registerWorkspaces(service *core.Service, stateRoot string, config setup.Co
 		if err != nil {
 			return nil, nil, nil, api.Reject("storageRejected")
 		}
-		if err := registerOne(service, state, manager, engine, config, binding); err != nil {
+		if err := registerOne(service, state, manager, engine, config, binding, bridge); err != nil {
 			return nil, nil, nil, err
 		}
 	}
@@ -148,7 +149,7 @@ func safeAuthError(err error) error {
 	return api.Reject("principalProofRejected")
 }
 
-func registerOne(service *core.Service, state *store.Store, manager *workspace.Manager, engine *auth.Engine, config setup.Config, binding workspace.Binding) error {
+func registerOne(service *core.Service, state *store.Store, manager *workspace.Manager, engine *auth.Engine, config setup.Config, binding workspace.Binding, bridge *ipc.Desktop) error {
 	selection := modelSelection(state, binding.WorkspaceKey)
 	host := hostFactory(config.ZCode.CLICommand)
 	var durable durableHostPackage
@@ -158,6 +159,7 @@ func registerOne(service *core.Service, state *store.Store, manager *workspace.M
 		return api.Reject("storageRejected")
 	}
 	backend, err := supervisorRuntime.New(supervisorRuntime.Config{
+		Desktop:          bridge,
 		WorkspaceKey:     binding.WorkspaceKey,
 		Auth:             engine,
 		Manager:          manager,
