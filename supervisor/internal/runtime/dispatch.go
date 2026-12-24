@@ -90,7 +90,17 @@ func (b *Backend) Dispatch(ctx context.Context, req api.Request) (result json.Ra
 		if err != nil {
 			return nil, err
 		}
-		return api.JSON(actor.Roster())
+		// A persisted claim cannot establish that Desktop is connected. Supply
+		// current transport and binding data only to the authenticated caller.
+		// Do not ask Desktop to inspect the chat from inside its own hook.
+		binding := actor.Binding()
+		return api.JSON(struct {
+			workspace.Roster
+			DesktopConnected     bool   `json:"desktopConnected"`
+			ConnectionGeneration uint64 `json:"connectionGeneration"`
+			Interactive          bool   `json:"interactive"`
+		}{actor.Roster(), b.desktop.Connected(), binding.ConnectionGeneration,
+			binding.Enabled && binding.InteractiveCompatible})
 	case "workspace_status":
 		actor, err := b.workspace()
 		if err != nil {

@@ -18,12 +18,12 @@ test('only an owned session in its original verified project selects a member', 
   const claim = {role:'COOP',sessionId:session,state:'owned',claimGeneration:4,connectionGeneration:2};
   put('binding.json',binding);
   put('crew/COOP.json',{session,role:'COOP',principal:'prin_fixture',generation:4});
-  const read = () => memberFor(session,root,env,root);
+  const read = () => memberFor(session,root,env,root,'darwin');
   assert.equal(read(),null);
   put('roster.json',{workspaceKey:key,claims:[claim]});
   assert.deepEqual(read(),{key,role:'COOP',session});
-  assert.equal(memberFor('sess_other',root,env,root),null);
-  assert.equal(memberFor(session,dir,env,root),null);
+  assert.equal(memberFor('sess_other',root,env,root,'darwin'),null);
+  assert.equal(memberFor(session,dir,env,root,'darwin'),null);
   for (const delta of [{state:'starting'},{state:'ambiguous'},{sessionId:'sess_other'},{connectionGeneration:3},{claimGeneration:5}]) {
     put('roster.json',{workspaceKey:key,claims:[{...claim,...delta}]});
     assert.equal(read(),null);

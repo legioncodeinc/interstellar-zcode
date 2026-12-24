@@ -184,7 +184,7 @@ function proof(key,side,challenge){
 
 let stopped=true, socket, timer;
 export function activate(ctx){
-  if(!stopped)return;
+  if(process.platform!=="darwin"||!stopped)return;
   stopped=false;
   const again=()=>{if(!stopped)timer=setTimeout(attach,2000);};
   function attach(){

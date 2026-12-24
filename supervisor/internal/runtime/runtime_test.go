@@ -17,6 +17,7 @@ import (
 	"github.com/legioncodeinc/interstellar-supervisor/internal/api"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/auth"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/clientauth"
+	"github.com/legioncodeinc/interstellar-supervisor/internal/ipc"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/nativeprotocol"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/store"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/workspace"
@@ -703,5 +704,37 @@ func TestProofRequiredAndModelResolverNeverSubstitutes(t *testing.T) {
 	available = []nativeprotocol.ModelSelection{substitute}
 	if err := resolver.ResolveModel(fixture.ctx, fixture.model); api.ErrorCode(err) != "modelUnavailable" {
 		t.Fatalf("missing original model error = %v", err)
+	}
+}
+
+func TestSignedRosterDistinguishesAttachedDesktopFromSavedOwnership(t *testing.T) {
+	f := newRuntimeFixture(t)
+	backend := f.backends["a"]
+	host := f.hosts["a"]
+	beforeGet, beforeEnsure, beforeSend, beforeMessages := host.counts()
+	for _, desktop := range []*ipc.Desktop{nil, {}} {
+		backend.desktop = desktop
+		data, err := f.clients["a:tars"].call(f.ctx, "role_list", map[string]any{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var response struct {
+			workspace.Roster
+			DesktopConnected     *bool
+			ConnectionGeneration uint64
+			Interactive          bool
+		}
+		if err = json.Unmarshal(data, &response); err != nil {
+			t.Fatal(err)
+		}
+		if response.DesktopConnected == nil || *response.DesktopConnected || !response.Interactive || response.ConnectionGeneration != 1 || len(response.Claims) == 0 {
+			t.Fatalf("wrong roster state: %+v", response)
+		}
+		if _, err := backend.Dispatch(f.ctx, api.Request{Method: "role_list", WorkspaceKey: backend.workspaceKey, RPCID: json.RawMessage("1"), Params: json.RawMessage("{}")}); err == nil {
+			t.Fatal("unsigned roster probe succeeded")
+		}
+	}
+	if get, ensure, send, messages := host.counts(); get != beforeGet || ensure != beforeEnsure || send != beforeSend || messages != beforeMessages {
+		t.Fatal("roster probe contacted host")
 	}
 }

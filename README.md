@@ -47,7 +47,7 @@ You need a [configured Supervisor installation](supervisor/README.md#before-you-
 4. Click **TARS** or another crew member to open the existing conversation without sending anything. Keep one chat open to follow activity in the sidebar.
 5. Once all ten roles are enrolled, **Test Crew → Run Test** sends ten billable messages, one to each role, ending with TARS. Check the completion dialog and recent handoffs.
 
-If a role is unavailable or delivery is uncertain, use **gear → Workspace Status** and **Mailbox Status**. Check the target chat before considering another send. Never send the same work through a second channel. See the [menu bar guide](plugins/interstellar-zcode/README.md#interstellar-supervisor-on-macos) for status indicators and recovery.
+The plugin checks [Supervisor mode](plugins/interstellar-zcode/README.md#check-the-current-mode) for the current task. A disconnected role keeps its enrollment. If a role is unavailable or delivery is uncertain, use **gear → Workspace Status** and **Mailbox Status**. Check the target chat before considering another send. Never send the same work through a second channel. See the [menu bar guide](plugins/interstellar-zcode/README.md#interstellar-supervisor-on-macos) for status indicators and recovery.
 
 ## From request to reviewed code
 

@@ -110,3 +110,61 @@ func TestWorkspaceFailuresDoNotShareLocks(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+type hookReadBackend struct {
+	testBackend
+	routeStarted chan struct{}
+	release      chan struct{}
+}
+
+func (b *hookReadBackend) Dispatch(ctx context.Context, req api.Request) (json.RawMessage, error) {
+	if req.Method == "route" {
+		close(b.routeStarted)
+		select {
+		case <-b.release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return b.testBackend.Dispatch(ctx, req)
+}
+
+func TestRecipientCanCheckRosterDuringDesktopAdmission(t *testing.T) {
+	s := NewService(nil)
+	b := &hookReadBackend{routeStarted: make(chan struct{}), release: make(chan struct{})}
+	const key = "ws1_aaaaaaaaaaaaaaaaaaaa"
+	if err := s.Register(key, b); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	call := func(method string) <-chan error {
+		done := make(chan error, 1)
+		go func() { _, err := s.Handle(ctx, api.Request{WorkspaceKey: key, Method: method}); done <- err }()
+		return done
+	}
+	route := call("route")
+	<-b.routeStarted
+	mutation := call("role_release")
+	read := call("role_list")
+	select {
+	case err := <-read:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("roster lookup blocked by its own Desktop turn")
+	}
+	select {
+	case <-mutation:
+		t.Fatal("role mutation entered during send")
+	default:
+	}
+	close(b.release)
+	if err := <-route; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-mutation; err != nil {
+		t.Fatal(err)
+	}
+}
