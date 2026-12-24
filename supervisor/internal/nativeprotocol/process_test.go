@@ -21,6 +21,17 @@ func TestMain(m *testing.M) {
 }
 
 func runFakeAppServer() int {
+	for _, name := range []string{"NODE_OPTIONS", "NODE_PATH", "NODE_REPL_EXTERNAL_MODULE", "NODE_COMPILE_CACHE", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH", "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_FALLBACK_FRAMEWORK_PATH", "DYLD_VERSIONED_LIBRARY_PATH", "DYLD_VERSIONED_FRAMEWORK_PATH", "DYLD_IMAGE_SUFFIX", "LD_PRELOAD", "LD_LIBRARY_PATH"} {
+		if os.Getenv(name) != "" {
+			return 90
+		}
+	}
+	if len(os.Args) == 7 {
+		if filepath.Base(os.Args[1]) != "zcode.cjs" {
+			return 2
+		}
+		os.Args = append(os.Args[:1], os.Args[2:]...)
+	}
 	if len(os.Args) != 6 || os.Args[1] != "app-server" || os.Args[2] != "--cwd" || os.Args[3] == "" || os.Args[4] != "--surface" || os.Args[5] != "desktop" {
 		return 2
 	}

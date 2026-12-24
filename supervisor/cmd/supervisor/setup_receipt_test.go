@@ -64,3 +64,33 @@ func TestSetupPreviewFailureAndSuccessReceipts(t *testing.T) {
 		t.Fatalf("unexpected success receipt: %#v", receipt)
 	}
 }
+
+func TestSetupRegistersDisabledWorkspaceWithoutInteractiveEvidence(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateRoot := filepath.Join(root, "new-state")
+	setupVerificationHostFactory = func(setupOptions) setup.VerificationHost { return &readOnlySetupHost{} }
+	args := []string{"--state-root", stateRoot, "--workspace", root, "--host-workspace-key", "host-fixture", "--display-name", "Fixture", "--zcode-command", "/fake/not-executed", "--session-id", "sess_setup_fixture", "--role", "TARS", "--apply"}
+	if err := RunSetup(args); err != nil {
+		t.Fatal(err)
+	}
+	state, err := store.Open(stateRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, _ := workspace.NewCanonicalIdentity(workspace.IdentityInput{SourceServerID: nativeSourceServer, WorkspacePath: root})
+	key, _ := workspace.DeriveWorkspaceKey(identity)
+	var binding workspace.Binding
+	if err := state.ReadJSON("projects/"+key+"/binding.json", &binding); err != nil || binding.Enabled || binding.InteractiveCompatible {
+		t.Fatalf("disabled setup binding = %#v, %v", binding, err)
+	}
+	var receipt seedReceipt
+	if err := state.ReadJSON("projects/"+key+"/receipts/seed.json", &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if receipt.FailureCode != "" || receipt.BidirectionalHistory != "NOT_RUN" || receipt.IntentionalTestTurns != 0 || receipt.EvidenceSource != "nativeHostVerified" || receipt.LiveVerification != "NATIVE_VERIFIED_INTERACTIVE_NOT_RUN" || receipt.Checks[4].State != "NOT_RUN" || receipt.Checks[4].Code != "intentionalTurnsNotRequested" || receipt.Checks[5].State != "pass" {
+		t.Fatalf("disabled setup receipt = %#v", receipt)
+	}
+}

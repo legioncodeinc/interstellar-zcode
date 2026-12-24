@@ -60,7 +60,11 @@ func connectNativeSetupHost(ctx context.Context, options setupOptions) (nativeSe
 		},
 		ConnectionGeneration: 1,
 	}
-	host, err := hostFactory(options.zcodeCommand)(ctx, binding)
+	approvalPath := options.packageApprovalPath
+	if approvalPath == "" {
+		approvalPath = options.zcodeCommand + ".supervisor-approval.json"
+	}
+	host, err := hostFactoryWithPackage(options.zcodeCommand, approvalPath, options.packageMetadataPath)(ctx, binding)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +171,10 @@ func (h *nativeSetupVerificationHost) VerifyDesktopAttachment(ctx context.Contex
 	return nil
 }
 
-const maxNativeSetupIntentionalTurns = 2
+const (
+	maxNativeSetupIntentionalTurns = 2
+	maxNativeSetupHistoryMessages  = 100
+)
 
 type nativeSetupTurn struct {
 	user      nativeprotocol.VisibleMessage
@@ -179,14 +186,17 @@ func (h *nativeSetupVerificationHost) VerifyBidirectionalHistory(ctx context.Con
 	if err != nil {
 		return false, err
 	}
-	if _, err := host.Messages(ctx, h.options.sessionID, 200); err != nil {
+	if _, err := host.Messages(ctx, h.options.sessionID, maxNativeSetupHistoryMessages); err != nil {
 		return false, err
 	}
 	if err := observeNativeSetupEvents(ctx, host, h.options.sessionID); err != nil {
 		return false, err
 	}
-	if h.options.intentionalTurns <= 0 || h.options.intentionalTurns > maxNativeSetupIntentionalTurns {
+	if h.options.intentionalTurns < 0 || h.options.intentionalTurns > maxNativeSetupIntentionalTurns {
 		return false, errNativeSetupHistory
+	}
+	if h.options.intentionalTurns == 0 {
+		return false, nil
 	}
 	for turn := 0; turn < h.options.intentionalTurns; turn++ {
 		if err := h.verifyIntentionalTurn(ctx, host, turn); err != nil {
@@ -209,8 +219,14 @@ func (h *nativeSetupVerificationHost) verifyIntentionalTurn(ctx context.Context,
 		return errNativeSetupHistory
 	}
 	marker := fmt.Sprintf("Interstellar setup verification %d %s", turn+1, hex.EncodeToString(nonce))
+	inputBytes := append([]byte(nil), nonce[:16]...)
+	inputBytes[6] = inputBytes[6]&0x0f | 0x40
+	inputBytes[8] = inputBytes[8]&0x3f | 0x80
+	encodedInput := hex.EncodeToString(inputBytes)
+	inputID := strings.Join([]string{encodedInput[0:8], encodedInput[8:12], encodedInput[12:16], encodedInput[16:20], encodedInput[20:32]}, "-")
 	receipt, err := host.Send(ctx, nativeprotocol.SendRequest{
 		SessionID:             h.options.sessionID,
+		InputID:               inputID,
 		Content:               marker,
 		ModelSelection:        nativeprotocol.ModelSelection{ProviderID: h.options.modelProvider, ModelID: h.options.modelID, Options: nativeprotocol.ModelOptions{ReasoningLevel: h.options.reasoningLevel}},
 		ProviderRefreshReason: "Interstellar setup bidirectional verification",
@@ -219,10 +235,17 @@ func (h *nativeSetupVerificationHost) verifyIntentionalTurn(ctx context.Context,
 		// An uncertain accepted-but-unconfirmed request must be reconciled, never replayed.
 		return err
 	}
-	if !receipt.Accepted || receipt.SessionID != h.options.sessionID || receipt.NativeOperationID == "" {
+	if !receipt.Accepted || receipt.SessionID != h.options.sessionID || receipt.NativeOperationID == "" && inputID == "" {
 		return errNativeSetupHistory
 	}
-	primary, err := awaitNativeSetupTurn(ctx, host, h.options.sessionID, marker, receipt.NativeOperationID)
+	afterReceipt, err := host.LifecycleState(ctx, h.options.sessionID)
+	if err != nil {
+		return err
+	}
+	if afterReceipt.SessionID != h.options.sessionID || afterReceipt.State != "ready" || afterReceipt.LastError != nil || afterReceipt.Revision != receipt.StateRevision || afterReceipt.Revision <= state.Revision {
+		return errNativeSetupHistory
+	}
+	primary, err := awaitNativeSetupTurn(ctx, host, h.options.sessionID, marker, receipt.NativeOperationID, inputID)
 	if err != nil {
 		return err
 	}
@@ -243,7 +266,7 @@ func (h *nativeSetupVerificationHost) verifyIntentionalTurn(ctx context.Context,
 		return errNativeSetupHistory
 	}
 	defer func() { _ = secondary.Close(context.WithoutCancel(ctx)) }()
-	mirrored, err := awaitNativeSetupTurn(ctx, secondary, h.options.sessionID, marker, receipt.NativeOperationID)
+	mirrored, err := awaitNativeSetupTurn(ctx, secondary, h.options.sessionID, marker, receipt.NativeOperationID, inputID)
 	if err != nil {
 		return err
 	}
@@ -269,18 +292,18 @@ func observeNativeSetupEvents(ctx context.Context, host nativeSetupConnection, s
 	return nil
 }
 
-func awaitNativeSetupTurn(ctx context.Context, host nativeSetupConnection, sessionID, marker, operationID string) (nativeSetupTurn, error) {
+func awaitNativeSetupTurn(ctx context.Context, host nativeSetupConnection, sessionID, marker, operationID, inputID string) (nativeSetupTurn, error) {
 	for {
 		select {
 		case <-ctx.Done():
 			return nativeSetupTurn{}, errNativeSetupHistory
 		default:
 		}
-		messages, err := host.Messages(ctx, sessionID, 200)
+		messages, err := host.Messages(ctx, sessionID, maxNativeSetupHistoryMessages)
 		if err != nil {
 			return nativeSetupTurn{}, err
 		}
-		turn, complete, err := observeNativeSetupTurn(messages, marker, operationID)
+		turn, complete, err := observeNativeSetupTurnWithInput(messages, marker, operationID, inputID)
 		if err != nil {
 			return nativeSetupTurn{}, err
 		}
@@ -296,6 +319,10 @@ func awaitNativeSetupTurn(ctx context.Context, host nativeSetupConnection, sessi
 }
 
 func observeNativeSetupTurn(messages []nativeprotocol.VisibleMessage, marker, operationID string) (nativeSetupTurn, bool, error) {
+	return observeNativeSetupTurnWithInput(messages, marker, operationID, "")
+}
+
+func observeNativeSetupTurnWithInput(messages []nativeprotocol.VisibleMessage, marker, operationID, inputID string) (nativeSetupTurn, bool, error) {
 	var turn nativeSetupTurn
 	markerFound := false
 	users, assistants := 0, 0
@@ -303,14 +330,20 @@ func observeNativeSetupTurn(messages []nativeprotocol.VisibleMessage, marker, op
 		text := nativeSetupMessageText(message)
 		if text == marker {
 			users++
-			if message.Role != "user" {
+			if message.Role != "user" || operationID == "" && message.Metadata.InputID != inputID {
 				return nativeSetupTurn{}, false, errNativeSetupHistory
 			}
 			markerFound = true
 			turn.user = message
-		} else if markerFound && message.Role == "assistant" && message.Metadata.OperationID == operationID && strings.TrimSpace(text) != "" {
-			assistants++
-			turn.assistant = message
+		} else if markerFound && message.Role == "assistant" && strings.TrimSpace(text) != "" {
+			correlated := message.Metadata.OperationID == operationID && operationID != ""
+			if operationID == "" {
+				correlated = message.ParentMessageID != "" && message.ParentMessageID == turn.user.MessageID
+			}
+			if correlated {
+				assistants++
+				turn.assistant = message
+			}
 		}
 	}
 	if users > 1 || assistants > 1 {

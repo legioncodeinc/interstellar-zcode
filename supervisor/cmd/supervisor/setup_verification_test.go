@@ -32,6 +32,12 @@ func (h *honestSetupHost) VerifyBidirectionalHistory(context.Context) (bool, err
 	return true, nil
 }
 
+type readOnlySetupHost struct{ honestSetupHost }
+
+func (h *readOnlySetupHost) VerifyBidirectionalHistory(context.Context) (bool, error) {
+	return false, nil
+}
+
 func init() {
 	setupVerificationHostFactory = func(setupOptions) setup.VerificationHost { return &honestSetupHost{} }
 }

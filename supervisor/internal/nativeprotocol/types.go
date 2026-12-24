@@ -37,6 +37,7 @@ const (
 
 var (
 	sessionIDPattern = regexp.MustCompile(`^sess_[A-Za-z0-9_-]{1,128}$`)
+	inputIDPattern   = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$`)
 	modelIDPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$`)
 )
 
@@ -163,6 +164,7 @@ func (f ModelResolverFunc) ResolveModel(ctx context.Context, selection ModelSele
 // SendRequest is an explicit, at-most-once native work submission.
 type SendRequest struct {
 	SessionID             string
+	InputID               string
 	Content               string
 	ToolDenylist          []string
 	ModelSelection        ModelSelection
@@ -192,10 +194,11 @@ type MessageMetadata struct {
 
 // VisibleMessage is the redacted display projection of a native history entry.
 type VisibleMessage struct {
-	MessageID string          `json:"messageId"`
-	Role      string          `json:"role"`
-	Parts     []MessagePart   `json:"parts"`
-	Metadata  MessageMetadata `json:"metadata"`
+	MessageID       string          `json:"messageId"`
+	Role            string          `json:"role"`
+	Parts           []MessagePart   `json:"parts"`
+	Metadata        MessageMetadata `json:"metadata"`
+	ParentMessageID string          `json:"parentMessageId,omitempty"`
 }
 
 // EventQuery is an exclusive-sequence native event history query.

@@ -23,11 +23,12 @@ type VerificationCheck struct {
 }
 
 type Verification struct {
-	Checks       []VerificationCheck
-	Capabilities map[string]bool
-	Protocol     int
-	ZCodeVersion string
-	FailureCode  string
+	Checks                []VerificationCheck
+	Capabilities          map[string]bool
+	Protocol              int
+	ZCodeVersion          string
+	InteractiveCompatible bool
+	FailureCode           string
 }
 
 // Verify runs native checks before Desktop checks and stops after the first
@@ -88,11 +89,17 @@ func Verify(ctx context.Context, host VerificationHost) (Verification, error) {
 	}
 	result.Checks[3].State = "pass"
 	interactive, err := host.VerifyBidirectionalHistory(ctx)
-	if err != nil || !interactive {
+	if err != nil {
 		fail(4, "workspaceVerificationRequired")
 		return result, nil
 	}
-	result.Checks[4].State = "pass"
+	result.InteractiveCompatible = interactive
+	if interactive {
+		result.Checks[4].State = "pass"
+	} else {
+		result.Checks[4].State = "NOT_RUN"
+		result.Checks[4].Code = "intentionalTurnsNotRequested"
+	}
 	result.Checks[5].State = "pass"
 	return result, nil
 }

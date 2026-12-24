@@ -35,14 +35,45 @@ func LoadPackageApproval(path string) (*PackageApproval, error) {
 // Tests may inject a synthetic verifier; production never accepts metadata as proof.
 type SigningVerifier func(packagePath, executablePath string) (string, error)
 
+const (
+	codesignExecutablePath = "/usr/bin/codesign"
+	plutilExecutablePath   = "/usr/bin/plutil"
+)
+
+var (
+	codesignCommandContext = exec.CommandContext
+	plutilCommandContext   = exec.CommandContext
+)
+
 func codesignSigningIdentity(packagePath, executablePath string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	verify := exec.CommandContext(ctx, "codesign", "--verify", "--strict", "--verbose=2", packagePath)
+	verify := codesignCommandContext(ctx, codesignExecutablePath, "--verify", "--deep", "--strict", "--verbose=2", packagePath)
 	if _, err := verify.CombinedOutput(); err != nil {
 		return "", errorf(CodeInvalidInput, "package signature verification failed")
 	}
-	inspect := exec.CommandContext(ctx, "codesign", "-dv", "--verbose=4", executablePath)
+	// A JavaScript entrypoint is sealed package data, not a Mach-O. Inspect
+	// identity on the bundle executable named by its fixed Info.plist instead.
+	infoPath := filepath.Join(packagePath, "Contents", "Info.plist")
+	if _, err := safeOwnedFile(infoPath); err != nil {
+		return "", errorf(CodeInvalidInput, "package Info.plist is unsafe")
+	}
+	lookup := plutilCommandContext(ctx, plutilExecutablePath, "-extract", "CFBundleExecutable", "raw", "-o", "-", infoPath)
+	bundleOutput, err := lookup.Output()
+	bundleName := strings.TrimSpace(string(bundleOutput))
+	if err != nil || filepath.Base(bundleName) != bundleName || bundleName == "." || bundleName == "" {
+		return "", errorf(CodeInvalidInput, "CFBundleExecutable is invalid")
+	}
+	mainExecutable := filepath.Join(packagePath, "Contents", "MacOS", bundleName)
+	mainExecutable, err = filepath.EvalSymlinks(mainExecutable)
+	relativeMain, relErr := filepath.Rel(packagePath, mainExecutable)
+	if err != nil || relErr != nil || !filepath.IsAbs(mainExecutable) || filepath.Clean(mainExecutable) != mainExecutable || relativeMain == ".." || strings.HasPrefix(relativeMain, ".."+string(filepath.Separator)) {
+		return "", errorf(CodeInvalidInput, "CFBundleExecutable is unavailable")
+	}
+	if info, statErr := os.Lstat(mainExecutable); statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 {
+		return "", errorf(CodeInvalidInput, "CFBundleExecutable is unavailable")
+	}
+	inspect := codesignCommandContext(ctx, codesignExecutablePath, "-dv", "--verbose=4", mainExecutable)
 	output, err := inspect.CombinedOutput()
 	if err != nil {
 		return "", errorf(CodeInvalidInput, "executable signing identity unavailable")

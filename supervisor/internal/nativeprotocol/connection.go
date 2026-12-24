@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -23,6 +24,14 @@ const (
 	sendTimeout         = 60 * time.Second
 	closeTimeout        = 5 * time.Second
 )
+
+// defaultSupportedEventTypes is the bounded operational subset observed from
+// the installed public session event mapper. Their payloads are always redacted.
+var defaultSupportedEventTypes = [...]string{
+	"session.resumed",
+	"session.titleUpdated",
+	"session.updated",
+}
 
 type pendingCall struct {
 	response chan message
@@ -99,10 +108,14 @@ func NewConnection(config Config, reader io.Reader, writer io.Writer) (*Connecti
 	if closer, ok := writer.(io.Closer); ok {
 		connection.writerClose = closer
 	}
-	if len(config.SupportedEventTypes) > maxEventTypes {
+	configuredTypes := config.SupportedEventTypes
+	if configuredTypes == nil {
+		configuredTypes = defaultSupportedEventTypes[:]
+	}
+	if len(configuredTypes) > maxEventTypes {
 		return nil, errorf(CodeInvalidInput, "too many event types")
 	}
-	for _, eventType := range config.SupportedEventTypes {
+	for _, eventType := range configuredTypes {
 		if !validateIdentifier(eventType, 128) {
 			return nil, errorf(CodeInvalidInput, "invalid event type")
 		}
@@ -120,6 +133,8 @@ type PackageApproval struct {
 	AllowedVersions          []string `json:"allowedVersions"`
 	AllowedCapabilities      []string `json:"allowedCapabilities"`
 	AllowedExecutableSHA256  []string `json:"allowedExecutableSha256"`
+	AllowedInterpreterPaths  []string `json:"allowedInterpreterPaths"`
+	AllowedInterpreterSHA256 []string `json:"allowedInterpreterSha256"`
 	signingVerifier          SigningVerifier
 }
 
@@ -131,6 +146,8 @@ type PackageProvenance struct {
 	SigningIdentity      string   `json:"signingIdentity"`
 	SigningEvidence      string   `json:"signingEvidence"`
 	ExecutableSHA256     string   `json:"executableSha256"`
+	InterpreterPath      string   `json:"interpreterPath"`
+	InterpreterSHA256    string   `json:"interpreterSha256"`
 	RequiredCapabilities []string `json:"requiredCapabilities"`
 }
 
@@ -160,7 +177,7 @@ func Connect(ctx context.Context, config ConnectConfig) (*Connection, error) {
 			return nil, err
 		}
 	}
-	executable, packageVersion, err := approvedPackage(config.ExecutablePath, config.PackageMetadataPath, config.PackageApproval)
+	launch, err := approvedPackageLaunch(config.ExecutablePath, config.PackageMetadataPath, config.PackageApproval)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +191,13 @@ func Connect(ctx context.Context, config ConnectConfig) (*Connection, error) {
 	if config.ResumeSessionID != "" {
 		argv = append(argv, "--resume", config.ResumeSessionID)
 	}
+	executable, packageVersion := launch.entrypoint, launch.version
+	if launch.interpreter != "" {
+		executable = launch.interpreter
+		argv = append([]string{launch.entrypoint}, argv...)
+	}
 	command := exec.Command(executable, argv...)
+	command.Env = sanitizedInterpreterEnvironment(os.Environ())
 	command.Stderr = io.Discard
 	stdout, err := command.StdoutPipe()
 	if err != nil {
@@ -237,68 +260,74 @@ func safeOwnedFile(path string) (os.FileInfo, error) {
 }
 
 func approvedExecutable(path, metadataPath string, approval *PackageApproval) (string, error) {
-	resolved, _, err := approvedPackage(path, metadataPath, approval)
-	return resolved, err
+	launch, err := approvedPackageLaunch(path, metadataPath, approval)
+	return launch.entrypoint, err
 }
 
-func approvedPackage(path, metadataPath string, approval *PackageApproval) (string, string, error) {
+type approvedAppServerLaunch struct {
+	entrypoint  string
+	version     string
+	interpreter string
+}
+
+func approvedPackageLaunch(path, metadataPath string, approval *PackageApproval) (approvedAppServerLaunch, error) {
 	if path == "" || !filepath.IsAbs(path) || filepath.Clean(path) != path || approval == nil {
-		return "", "", errorf(CodeInvalidInput, "approved package policy is required")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "approved package policy is required")
 	}
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil || !filepath.IsAbs(resolved) || filepath.Clean(resolved) != resolved {
-		return "", "", errorf(CodeInvalidInput, "executable resolution failed")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "executable resolution failed")
 	}
 	info, err := safeOwnedFile(resolved)
 	if err != nil {
-		return "", "", err
+		return approvedAppServerLaunch{}, err
 	}
 	if !info.Mode().IsRegular() {
-		return "", "", errorf(CodeInvalidInput, "unsafe executable")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "unsafe executable")
 	}
 	if metadataPath == "" {
 		metadataPath = resolved + ".supervisor-package.json"
 	}
 	if !filepath.IsAbs(metadataPath) || filepath.Clean(metadataPath) != metadataPath {
-		return "", "", errorf(CodeInvalidInput, "package metadata path is not canonical")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "package metadata path is not canonical")
 	}
 	metadataPath, err = filepath.EvalSymlinks(metadataPath)
 	if err != nil {
-		return "", "", errorf(CodeInvalidInput, "package metadata resolution failed")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "package metadata resolution failed")
 	}
 	metadataInfo, err := safeOwnedFile(metadataPath)
 	if err != nil || metadataInfo.Size() > 64*1024 {
-		return "", "", errorf(CodeInvalidInput, "package metadata is missing or unsafe")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "package metadata is missing or unsafe")
 	}
 	data, err := os.ReadFile(metadataPath)
 	if err != nil {
-		return "", "", errorf(CodeInvalidInput, "package metadata read failed")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "package metadata read failed")
 	}
 	var provenance PackageProvenance
 	if err := decodeStrict(data, &provenance); err != nil {
-		return "", "", errorf(CodeInvalidInput, "package metadata schema rejected")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "package metadata schema rejected")
 	}
 	packagePath, err := filepath.EvalSymlinks(provenance.PackagePath)
 	if err != nil || !filepath.IsAbs(packagePath) || filepath.Clean(packagePath) != packagePath {
-		return "", "", errorf(CodeInvalidInput, "package root resolution failed")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "package root resolution failed")
 	}
 	packageInfo, err := os.Stat(packagePath)
 	if err != nil || !packageInfo.IsDir() || packageInfo.Mode().Perm()&0o022 != 0 {
-		return "", "", errorf(CodeInvalidInput, "unsafe package root")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "unsafe package root")
 	}
 	relative, err := filepath.Rel(packagePath, resolved)
 	if err != nil || relative == ".." || len(relative) >= 3 && relative[:3] == ".."+string(filepath.Separator) {
-		return "", "", errorf(CodeInvalidInput, "executable is outside the approved package")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "executable is outside the approved package")
 	}
 	file, err := os.Open(resolved)
 	if err != nil {
-		return "", "", errorf(CodeInvalidInput, "executable hash read failed")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "executable hash read failed")
 	}
 	hash := sha256.New()
 	_, hashErr := io.Copy(hash, file)
 	closeErr := file.Close()
 	if hashErr != nil || closeErr != nil {
-		return "", "", errorf(CodeInvalidInput, "executable hash failed")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "executable hash failed")
 	}
 	actualHash := hex.EncodeToString(hash.Sum(nil))
 	lifecycleCapability, routingCapability := false, false
@@ -312,7 +341,7 @@ func approvedPackage(path, metadataPath string, approval *PackageApproval) (stri
 	}
 	if len(approval.AllowedExecutableSHA256) == 0 || !allowedValue(approval.AllowedExecutableSHA256, actualHash) ||
 		!allowedValue(approval.AllowedCapabilities, "sessionLifecycleWorkspace") || !allowedValue(approval.AllowedCapabilities, "sessionWorkspaceRouting") {
-		return "", "", errorf(CodeInvalidInput, "package approval does not bind executable bytes and capabilities")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "package approval does not bind executable bytes and capabilities")
 	}
 	verifier := approval.signingVerifier
 	if verifier == nil {
@@ -320,14 +349,82 @@ func approvedPackage(path, metadataPath string, approval *PackageApproval) (stri
 	}
 	observedIdentity, err := verifier(packagePath, resolved)
 	if err != nil || observedIdentity != provenance.SigningIdentity {
-		return "", "", errorf(CodeInvalidInput, "platform signing identity rejected")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "platform signing identity rejected")
 	}
 	if provenance.SchemaVersion != 1 || provenance.SigningEvidence != "platform-codesign" || provenance.ExecutableSHA256 != actualHash ||
 		!allowedValue(approval.AllowedDistributions, provenance.Distribution) || !allowedValue(approval.AllowedPackagePaths, packagePath) ||
 		!allowedValue(approval.AllowedSigningIdentities, observedIdentity) || !allowedValue(approval.AllowedVersions, provenance.Version) || !lifecycleCapability || !routingCapability {
-		return "", "", errorf(CodeInvalidInput, "package provenance rejected")
+		return approvedAppServerLaunch{}, errorf(CodeInvalidInput, "package provenance rejected")
 	}
-	return resolved, provenance.Version, nil
+	launch := approvedAppServerLaunch{entrypoint: resolved, version: provenance.Version}
+	launch.interpreter, err = approvedScriptInterpreter(resolved, provenance, approval)
+	if err != nil {
+		return approvedAppServerLaunch{}, err
+	}
+	return launch, nil
+}
+
+func approvedScriptInterpreter(entrypoint string, provenance PackageProvenance, approval *PackageApproval) (string, error) {
+	file, err := os.Open(entrypoint)
+	if err != nil {
+		return "", errorf(CodeInvalidInput, "entrypoint header read failed")
+	}
+	header := make([]byte, 128)
+	count, readErr := file.Read(header)
+	closeErr := file.Close()
+	if readErr != nil && readErr != io.EOF || closeErr != nil {
+		return "", errorf(CodeInvalidInput, "entrypoint header read failed")
+	}
+	line, _, _ := strings.Cut(string(header[:count]), "\n")
+	if !strings.HasPrefix(line, "#!") {
+		if provenance.InterpreterPath != "" || provenance.InterpreterSHA256 != "" {
+			return "", errorf(CodeInvalidInput, "native executable declares an interpreter")
+		}
+		return "", nil
+	}
+	if line != "#!/usr/bin/env node" {
+		return "", errorf(CodeInvalidInput, "script interpreter is not approved")
+	}
+	interpreter, err := filepath.EvalSymlinks(provenance.InterpreterPath)
+	if err != nil || !filepath.IsAbs(interpreter) || filepath.Clean(interpreter) != interpreter {
+		return "", errorf(CodeInvalidInput, "interpreter resolution failed")
+	}
+	if !allowedValue(approval.AllowedInterpreterPaths, interpreter) {
+		return "", errorf(CodeInvalidInput, "interpreter path is not approved")
+	}
+	if _, err := safeOwnedFile(interpreter); err != nil {
+		return "", errorf(CodeInvalidInput, "interpreter is unsafe")
+	}
+	file, err = os.Open(interpreter)
+	if err != nil {
+		return "", errorf(CodeInvalidInput, "interpreter hash read failed")
+	}
+	hash := sha256.New()
+	_, hashErr := io.Copy(hash, file)
+	closeErr = file.Close()
+	if hashErr != nil || closeErr != nil {
+		return "", errorf(CodeInvalidInput, "interpreter hash failed")
+	}
+	actualHash := hex.EncodeToString(hash.Sum(nil))
+	if provenance.InterpreterSHA256 != actualHash || !allowedValue(approval.AllowedInterpreterSHA256, actualHash) {
+		return "", errorf(CodeInvalidInput, "interpreter bytes are not approved")
+	}
+	return interpreter, nil
+}
+
+func sanitizedInterpreterEnvironment(environment []string) []string {
+	blocked := map[string]bool{
+		"NODE_OPTIONS": true, "NODE_PATH": true, "NODE_REPL_EXTERNAL_MODULE": true, "NODE_COMPILE_CACHE": true,
+		"LD_PRELOAD": true, "LD_LIBRARY_PATH": true,
+	}
+	sanitized := make([]string, 0, len(environment))
+	for _, entry := range environment {
+		name, _, _ := strings.Cut(entry, "=")
+		if !blocked[name] && !strings.HasPrefix(name, "DYLD_") {
+			sanitized = append(sanitized, entry)
+		}
+	}
+	return sanitized
 }
 
 func canonicalWorkspacePath(path string) (string, error) {

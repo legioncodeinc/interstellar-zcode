@@ -326,6 +326,25 @@ func (actor *Actor) Disable(generation uint64) error {
 	return nil
 }
 
+// DemoteInteractive revokes enabled interactive authority before trusted host or model reconfiguration.
+func (actor *Actor) DemoteInteractive(generation uint64) (Binding, error) {
+	actor.mu.Lock()
+	defer actor.mu.Unlock()
+	if generation != actor.binding.ConnectionGeneration {
+		return Binding{}, ErrStaleGeneration
+	}
+	binding := actor.binding
+	binding.Enabled = false
+	binding.InteractiveCompatible = false
+	binding.UpdatedAt = actor.now().UTC().Format(time.RFC3339Nano)
+	if err := actor.store.WriteJSON(bindingPath(binding.WorkspaceKey), binding); err != nil {
+		return Binding{}, err
+	}
+	actor.binding = binding
+	actor.recordEventLocked("interactiveVerificationDemoted", "", binding.ConnectionGeneration, EventDetails{})
+	return binding, nil
+}
+
 func (actor *Actor) Roster() Roster {
 	actor.mu.Lock()
 	defer actor.mu.Unlock()
