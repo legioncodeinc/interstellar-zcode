@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "distributionFormat": "zip",
+  "archive": "Interstellar Supervisor-0.1.0-arm64.zip",
+  "archiveSha256": "e99c23acfb30139daabfe72e496623aa89302767a6559b0c4c0dbe9bc76f6da5",
+  "bundle": "Interstellar Supervisor.app",
+  "bundleManifest": "Contents/Resources/build/bundle-manifest.json",
+  "bundleManifestSha256": "d8be8ffafad2512c99ee5fb1e497744490e2633bffcab4ca25536f05bcafd5f9",
+  "version": "0.1.0",
+  "buildNumber": 1,
+  "architectures": [
+    "arm64"
+  ]
+}

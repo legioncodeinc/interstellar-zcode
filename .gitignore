@@ -39,3 +39,14 @@ out/
 
 # Supervisor runtime state and generated handoff artifacts
 .tars/
+
+# Agent working notes and intermediate verification artifacts
+library/requirements/reports/2026-12-24-security-audit.md
+library/requirements/reports/security-post-remediation/
+library/requirements/reports/security-re-evaluation/
+library/requirements/reports/supervisor/*attempt-log.md
+library/requirements/reports/supervisor/C0*.log
+library/requirements/reports/supervisor/2026-12-24-*.txt
+library/requirements/reports/supervisor/2026-12-24-qa-report.md
+library/requirements/reports/supervisor/2026-12-24-verification-artifacts.md
+library/requirements/reports/supervisor/repository-health/2026-12-24-repository-health-audit.md

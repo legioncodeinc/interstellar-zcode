@@ -1,0 +1,89 @@
+name: Supervisor verification
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supervisor-verification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Supervisor Go verification
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Set up Go 1.27.4
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: 1.27.4
+          cache: true
+          cache-dependency-path: supervisor/go.sum
+
+      - name: Verify formatting
+        working-directory: supervisor
+        shell: bash
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+
+      - name: Verify dependency checksums
+        working-directory: supervisor
+        run: GOTOOLCHAIN=local go mod verify
+
+      - name: Run Go vet
+        working-directory: supervisor
+        run: GOTOOLCHAIN=local go vet ./...
+
+      - name: Run full Go tests
+        working-directory: supervisor
+        run: GOTOOLCHAIN=local go test -count=1 ./...
+
+      - name: Run full race-enabled Go tests
+        working-directory: supervisor
+        run: GOTOOLCHAIN=local go test -race -count=1 ./...
+
+      - name: Verify relocated packaging and offline lifecycle
+        working-directory: supervisor
+        env:
+          SUPERVISOR_PACKAGE_LOCAL_INTEGRATION: "1"
+        run: GOTOOLCHAIN=local go test -count=1 -timeout=60s -run '^TestRealRelocatedBuildAndOfflineLifecycle$' -v ./packaging
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Scan candidate with official gitleaks binary
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        shell: bash
+        run: |
+          archive="${RUNNER_TEMP}/gitleaks.tar.gz"
+          download="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --location --silent --show-error "$download" --output "$archive"
+          printf '%s  %s\n' "$GITLEAKS_SHA256" "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/gitleaks" detect --source . --config .github/gitleaks-ci.toml --no-banner --redact

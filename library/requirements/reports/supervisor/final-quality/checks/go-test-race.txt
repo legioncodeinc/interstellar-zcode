@@ -1,0 +1,23 @@
+start=2026-12-24 05:06:46 EST
+cwd=supervisor module
+go version go1.27.4 darwin/arm64
+command=GOTOOLCHAIN=local go test -race -count=1 ./...
+ok  	github.com/legioncodeinc/interstellar-supervisor/cmd/supervisor	5.945s
+?   	github.com/legioncodeinc/interstellar-supervisor/internal/api	[no test files]
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/auth	1.139s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/bootstrap	4.762s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/clientauth	1.135s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/core	1.104s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/ipc	1.350s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/mcp	1.104s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/nativeprotocol	3.049s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/operator	2.704s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/runtime	11.440s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/setup	1.995s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/store	1.872s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/tray	1.114s
+ok  	github.com/legioncodeinc/interstellar-supervisor/internal/workspace	9.089s
+ok  	github.com/legioncodeinc/interstellar-supervisor/packaging	6.332s
+?   	github.com/legioncodeinc/interstellar-supervisor/packaging/cmd/supervisor-package	[no test files]
+exit=0
+end=2026-12-24 05:06:58 EST

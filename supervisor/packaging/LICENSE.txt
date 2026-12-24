@@ -1,0 +1,9 @@
+Interstellar Supervisor
+Copyright 2026 Legion Code Inc. All rights reserved.
+
+This notice identifies the first-party package contents. It does not grant
+additional rights. Third-party components retain their own licenses; see
+THIRD_PARTY_NOTICES.txt.
+
+The tray PNG files are first-party generated artwork from
+internal/tray/assets. No network asset download is used by this package.

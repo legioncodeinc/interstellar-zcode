@@ -1,0 +1,72 @@
+name: Feature request
+description: Propose a bounded improvement with observable acceptance evidence.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem before the solution. Keep credentials, customer PII, victim information, private prompts, live session IDs, and machine-specific paths out of the request. Large changes should explain their non-goals and approval boundaries.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and affected users
+      description: Explain who is blocked, how current behavior limits them, and evidence that this is worth changing.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: Describe one bounded user-visible result and the smallest implementation surface that could deliver it.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      options:
+        - Crew plugin or hooks
+        - MCP relay
+        - Supervisor runtime or operator
+        - Packaging or signing boundaries
+        - CI or repository configuration
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Summarize a proportionate existing-tool workaround, a support-only option, or the alternative you considered before selecting this outcome.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance evidence
+      description: List observable allowed and rejected cases, security boundaries, platforms, UI states, performance limits, and tests needed to consider this complete.
+      placeholder: |
+        An authenticated workspace owner can select a destination outside the repository.
+        A destination inside a public worktree is rejected before any file is created.
+    validations:
+      required: true
+  - type: textarea
+    id: non-goals
+    attributes:
+      label: Explicit non-goals and dependencies
+      description: State what must remain out of scope, plus any required PRD, credential, provider, CI, configuration, deployment, or external action that would require separate authorization.
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope and privacy
+      options:
+        - label: I included observable acceptance criteria and explicit non-goals.
+          required: true
+        - label: I excluded secrets, private data, real session IDs, and identifying machine paths from this request.
+          required: true
+        - label: I understand this request is a proposal, not approval to spend, configure, deploy, or expand scope.
+          required: true

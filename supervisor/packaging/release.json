@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "bundleIdentifier": "inc.legion.interstellar.supervisor",
+  "bundleName": "Interstellar Supervisor",
+  "executableName": "interstellar-supervisor",
+  "version": "0.1.0",
+  "buildNumber": 1,
+  "minimumSystemVersion": "13.0",
+  "copyright": "Copyright 2026 Legion Code Inc. All rights reserved.",
+  "architectures": [
+    "arm64",
+    "amd64"
+  ]
+}
