@@ -44,7 +44,68 @@ function verifyOperation(op,path,id){
   exact(op.session,path,id);
 }
 
-export async function perform(api,request) {
+// Keep only non-content, per-task change signals while this operation runs.
+// The extension never pushes, focuses or refreshes a chat on a read.
+function observe(api,id,log) {
+  const handles=[];
+  let initial,changed=false,listed=false;
+  const matches=row=>(row?.session?.sessionId??row?.sessionId??row?.ref?.sessionId)===id;
+  const dispose=()=>{
+    for (const h of handles) h?.dispose?.();
+  };
+  try {
+    if(api.onDidChangeList)handles.push(api.onDidChangeList(e=>{
+      if(!listed&&e.kind==='delta'&&e.upserted?.some(matches)){
+        listed=true;log('sidebar delta');
+      }
+    },()=>log('list subscription unavailable')));
+    if(api.onDidChangeConversation)handles.push(api.onDidChangeConversation({sessionId:id},e=>{
+      if(e.sessionId!==id)return;
+      if(initial===undefined)initial=e.revision;
+      else if(!changed&&initial!==e.revision){
+        changed=true;log('conversation delta');
+      }
+    },()=>log('conversation subscription unavailable')));
+  } catch { dispose(); return ()=>{}; }
+  if(!handles.length)return ()=>{};
+  const timer=setTimeout(dispose,90000);
+  timer.unref?.();
+  return ()=>{clearTimeout(timer);dispose();};
+}
+
+function reasonCode(value){
+  return typeof value==='string' && /^(?:proto|fault|guard|session|model|runtime|provider)\.[A-Za-z0-9._-]{1,90}$/.test(value) ? value : 'unspecified';
+}
+
+async function sendDesktop(api,row,key,prompt,log) {
+  const args={session:row.session,requestId:key,prompt};
+  const stop=observe(api,row.session.sessionId,log);
+  let result;
+  try {
+    result=await api.sendToSession(args);
+    if(result.admission==='rejected'){
+      log('rejection '+reasonCode(result.reason));
+      // A stale Desktop owner is different from a busy or ambiguous write.
+      // Use the supported OpenSession action only on this explicit rejection.
+      if(result.reason==='proto.sessionNotFound'&&row.availableActions.includes('openSession')&&api.openSession){
+        const opened=await api.openSession({session:row.session});
+        if(opened.status==='opened'){
+          log('Desktop owner opened');
+          await new Promise(resolve=>setTimeout(resolve,1200));
+          const current=await readTarget(api,row.session.workspacePath,row.session.sessionId);
+          if(current.status!=='idle'||!current.availableActions?.includes('sendToSession'))reject('busy');
+          result=await api.sendToSession(args);
+          if(result.admission==='rejected')log('rejection after open '+reasonCode(result.reason));
+        }
+      }
+    }
+    return result;
+  } finally {
+    if(result?.admission!=='accepted')stop();
+  }
+}
+
+export async function perform(api,request,log=()=>{}) {
   const {action,path,anchorId,sessionId:id,requestId:key,prompt,commandId,model}=request;
   if (!requestId.test(key)||typeof path!=='string'||!isAbsolute(path)||realpathSync(path)!==path)reject('mismatch');
   if(action==='inspect'){
@@ -77,7 +138,7 @@ export async function perform(api,request) {
     const row=await readTarget(api,path,id);
     if(row.status!=='idle')reject('busy');
     if(!row.availableActions?.includes('sendToSession'))reject('forbidden');
-    result=await api.sendToSession({session:row.session,requestId:key,prompt});
+    result=await sendDesktop(api,row,key,prompt,log);
     if(result.admission!=='accepted')reject(result.admission==='rejected'?'rejected':'unknown');
   }
   if(result.requestId!==key)reject('mismatch');
@@ -138,7 +199,7 @@ export function activate(ctx){
           ctx.log.info("Interstellar Supervisor channel ready");
           return;
         }
-        const result=await perform(ctx.sessions,req);
+        const result=await perform(ctx.sessions,req,event=>ctx.log.info('Interstellar Desktop event',event));
         ctx.log.info("Interstellar Desktop action",req.action,result.state);
         client.write(JSON.stringify({requestId:req.requestId,code:'ok',...result})+'\n');
       }catch(error){

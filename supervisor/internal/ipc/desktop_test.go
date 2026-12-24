@@ -116,7 +116,7 @@ const {activate}=await import(process.argv[1]);
 const path=process.env.HOME;
 activate({sessions:{async readSession({sessionId}){
 return {view:"summary", summary:{status:"idle",session:{sessionId,workspacePath:path,kind:"app"}}}
-}},log:{warn(){}}});
+}},log:{info(){},warn(){}}});
 `, file)
 	cmd.Env = []string{"HOME=" + home}
 	if err = cmd.Start(); err != nil {

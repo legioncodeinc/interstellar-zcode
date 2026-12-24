@@ -13,7 +13,7 @@ function fixture(){
  const api={
    async readSession(input){
      if(input.view==='messages')return {view:'messages',session,messages:[{role:'assistant',text:'READY'}]};
-     return {view:'summary',summary:{session,availableActions:['sendToSession'],status:'idle'}};
+     return {view:'summary',summary:{session,availableActions:['sendToSession','openSession'],status:'idle'}};
    },
    async createSession(input){return {...await this.sendToSession(input),creation:'created',firstInput:'accepted'};},
    async sendToSession(input){
@@ -50,4 +50,35 @@ test('do not write to wrong, archived or busy tasks or retry an uncertain operat
  const {api,sent}=fixture();
  api.waitSessions=async()=>{throw new Error('disconnected')};
  await assert.rejects(perform(api,base));assert.equal(sent.length,1);
+});
+
+test('a missing Desktop owner is opened only on definite non-admission',async()=>{
+ const {api,sent}=fixture();
+ const original=api.sendToSession;
+ let opens=0, calls=0, first;
+ api.openSession=async({session:s})=>{assert.equal(s,session);opens++;return {status:'opened'};};
+ api.sendToSession=async args=>{
+   if(++calls===1){first=args;return {admission:'rejected',reason:'proto.sessionNotFound'};}
+   assert.deepEqual(args,first);
+   return original(args);
+ };
+ await perform(api,base);
+ assert.equal(opens,1);
+ assert.equal(sent.length,1);
+ for (const failure of [{admission:'unknown',reason:'proto.sessionNotFound'},{admission:'rejected',reason:'guard.actionUnavailable'}]){
+   calls=0;
+   api.sendToSession=async()=>{calls++;return failure};
+   await assert.rejects(perform(api,base));
+   assert.equal(calls,1);assert.equal(opens,1);
+ }
+});
+
+test('Desktop change proof is scoped to only the target and contains no content',async()=>{
+ const {api}=fixture();const events=[];let stopped=0;
+ api.onDidChangeList=cb=>{cb({kind:'delta',upserted:[{sessionId:'sess_wrong'}]});cb({kind:'delta',upserted:[{session}]});return{dispose(){stopped++}}};
+ api.onDidChangeConversation=({sessionId},cb)=>{cb({sessionId,revision:1});cb({sessionId,revision:2});return{dispose(){stopped++}}};
+ api.sendToSession=async()=>({admission:'rejected',reason:'private content'});
+ await assert.rejects(perform(api,base,e=>events.push(e)));
+ assert.deepEqual(events,['sidebar delta','conversation delta','rejection unspecified']);
+ assert.equal(stopped,2);
 });
