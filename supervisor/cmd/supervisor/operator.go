@@ -28,7 +28,9 @@ import supervisorOperator "github.com/legioncodeinc/interstellar-supervisor/inte
 
 const nativeSourceServer = "zcode-desktop"
 
-var setupVerificationHostFactory = func(setupOptions) setup.VerificationHost { return nil }
+var setupVerificationHostFactory = func(options setupOptions) setup.VerificationHost {
+	return newNativeSetupVerificationHost(options, nil)
+}
 
 type setupOptions struct {
 	stateRoot, workspace, hostWorkspaceKey, projectID, displayName string
@@ -146,7 +148,7 @@ func RunSetup(args []string) error {
 	flags.StringVar(&options.recoveryEvidence, "recovery-evidence", "NOT_RUN", "recorded native recovery evidence")
 	flags.StringVar(&options.desktopEvidence, "desktop-evidence", "NOT_RUN", "recorded Desktop attachment evidence")
 	flags.StringVar(&options.historyEvidence, "history-evidence", "NOT_RUN", "recorded bidirectional history evidence")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || options.stateRoot == "" || options.zcodeCommand == "" || options.sessionID == "" || options.intentionalTurns < 0 {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || options.stateRoot == "" || options.zcodeCommand == "" || options.sessionID == "" || options.intentionalTurns < 0 || options.intentionalTurns > maxNativeSetupIntentionalTurns {
 		return api.Reject("invalidArguments")
 	}
 	if options.role != "TARS" {
