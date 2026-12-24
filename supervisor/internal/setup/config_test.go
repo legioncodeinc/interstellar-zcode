@@ -55,7 +55,7 @@ func TestLocalInstallationPaths(t *testing.T) {
 	}
 	support := filepath.Join(home, "Library", "Application Support", "Interstellar Supervisor")
 	if paths.AppBundle != filepath.Join(home, "Applications", "Interstellar Supervisor.app") ||
-		paths.SupervisorExecutable != filepath.Join(paths.AppBundle, "Contents", "MacOS", "supervisor") ||
+		paths.SupervisorExecutable != filepath.Join(paths.AppBundle, "Contents", "MacOS", "interstellar-supervisor") ||
 		paths.ConfigFile != filepath.Join(support, "config.json") ||
 		paths.StateRoot != filepath.Join(support, "state") ||
 		paths.ControlSocket != filepath.Join(paths.StateRoot, "control", "supervisor.sock") ||

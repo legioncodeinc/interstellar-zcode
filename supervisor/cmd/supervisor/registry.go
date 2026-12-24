@@ -10,6 +10,7 @@ import (
 	"github.com/legioncodeinc/interstellar-supervisor/internal/auth"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/bootstrap"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/core"
+	"github.com/legioncodeinc/interstellar-supervisor/internal/ipc"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/nativeprotocol"
 	supervisorRuntime "github.com/legioncodeinc/interstellar-supervisor/internal/runtime"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/setup"
@@ -17,7 +18,7 @@ import (
 	"github.com/legioncodeinc/interstellar-supervisor/internal/workspace"
 )
 
-func registerWorkspaces(service *core.Service, stateRoot string, config setup.Config) (*store.Store, *workspace.Manager, *auth.Engine, error) {
+func registerWorkspaces(service *core.Service, stateRoot string, config setup.Config, bridge *ipc.Desktop) (*store.Store, *workspace.Manager, *auth.Engine, error) {
 	state, err := store.Open(stateRoot)
 	if err != nil {
 		return nil, nil, nil, api.Reject("storageRejected")
@@ -62,20 +63,7 @@ func registerWorkspaces(service *core.Service, stateRoot string, config setup.Co
 		if err != nil {
 			return nil, nil, nil, api.Reject("storageRejected")
 		}
-		selection := modelSelection(state, binding.WorkspaceKey)
-		backend, err := supervisorRuntime.New(supervisorRuntime.Config{
-			WorkspaceKey:     binding.WorkspaceKey,
-			Auth:             engine,
-			Manager:          manager,
-			HostFactory:      hostFactory(config.ZCode.CLICommand),
-			OriginalModel:    selection,
-			VerifyActivation: bootstrap.Verify(state, binding.WorkspaceKey),
-			Now:              time.Now,
-		})
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		if err := service.Register(binding.WorkspaceKey, backend); err != nil {
+		if err := registerOne(service, state, manager, engine, config, binding, bridge); err != nil {
 			return nil, nil, nil, err
 		}
 	}
@@ -115,22 +103,33 @@ func registerWorkspaces(service *core.Service, stateRoot string, config setup.Co
 	return state, manager, engine, nil
 }
 
+type durableHostPackage struct {
+	ExecutablePath      string `json:"executablePath"`
+	PackageApprovalPath string `json:"packageApprovalPath"`
+	PackageMetadataPath string `json:"packageMetadataPath"`
+}
+
 func hostFactory(executable string) supervisorRuntime.HostFactory {
+	return hostFactoryWithPackage(executable, executable+".supervisor-approval.json", "")
+}
+
+func hostFactoryWithPackage(executable, approvalPath, metadataPath string) supervisorRuntime.HostFactory {
 	return func(ctx context.Context, binding workspace.Binding) (supervisorRuntime.Host, error) {
 		if executable == "" {
 			return nil, api.Reject("desktopProjectUnavailable")
 		}
-		approval, err := nativeprotocol.LoadPackageApproval(executable + ".supervisor-approval.json")
+		approval, err := nativeprotocol.LoadPackageApproval(approvalPath)
 		if err != nil {
 			return nil, err
 		}
 		return nativeprotocol.Connect(ctx, nativeprotocol.ConnectConfig{
-			ExecutablePath:     executable,
-			PackageApproval:    approval,
-			Workspace:          nativeprotocol.WorkspaceBinding{WorkspacePath: binding.Workspace.WorkspacePath, WorkspaceKey: binding.Workspace.WorkspaceKey},
-			Generation:         binding.ConnectionGeneration,
-			MaxFrameBytes:      8 << 20,
-			RuntimePreferences: nativeprotocol.RuntimePreferences{NativeSearchEnhancementsEnabled: false},
+			ExecutablePath:      executable,
+			PackageMetadataPath: metadataPath,
+			PackageApproval:     approval,
+			Workspace:           nativeprotocol.WorkspaceBinding{WorkspacePath: binding.Workspace.WorkspacePath, WorkspaceKey: binding.Workspace.WorkspaceKey},
+			Generation:          binding.ConnectionGeneration,
+			MaxFrameBytes:       8 << 20,
+			RuntimePreferences:  nativeprotocol.RuntimePreferences{NativeSearchEnhancementsEnabled: false},
 		})
 	}
 }
@@ -148,4 +147,32 @@ func safeAuthError(err error) error {
 		return api.Reject(string(code))
 	}
 	return api.Reject("principalProofRejected")
+}
+
+func registerOne(service *core.Service, state *store.Store, manager *workspace.Manager, engine *auth.Engine, config setup.Config, binding workspace.Binding, bridge *ipc.Desktop) error {
+	selection := modelSelection(state, binding.WorkspaceKey)
+	host := hostFactory(config.ZCode.CLICommand)
+	var durable durableHostPackage
+	if err := state.ReadJSON("projects/"+binding.WorkspaceKey+"/host.json", &durable); err == nil {
+		host = hostFactoryWithPackage(durable.ExecutablePath, durable.PackageApprovalPath, durable.PackageMetadataPath)
+	} else if !store.IsNotFound(err) {
+		return api.Reject("storageRejected")
+	}
+	backend, err := supervisorRuntime.New(supervisorRuntime.Config{
+		Desktop:          bridge,
+		WorkspaceKey:     binding.WorkspaceKey,
+		Auth:             engine,
+		Manager:          manager,
+		HostFactory:      host,
+		OriginalModel:    selection,
+		VerifyActivation: bootstrap.Verify(state, binding.WorkspaceKey),
+		Now:              time.Now,
+	})
+	if err != nil {
+		return err
+	}
+	if err := service.Register(binding.WorkspaceKey, backend); err != nil {
+		return err
+	}
+	return nil
 }

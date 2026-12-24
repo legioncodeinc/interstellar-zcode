@@ -11,6 +11,7 @@ import (
 	"github.com/legioncodeinc/interstellar-supervisor/internal/api"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/auth"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/core"
+	"github.com/legioncodeinc/interstellar-supervisor/internal/ipc"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/nativeprotocol"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/workspace"
 )
@@ -39,6 +40,7 @@ type WorkspaceManager interface {
 }
 
 type Config struct {
+	Desktop          *ipc.Desktop
 	WorkspaceKey     string
 	Auth             *auth.Engine
 	Actor            WorkspaceActor
@@ -51,6 +53,7 @@ type Config struct {
 }
 
 type Backend struct {
+	desktop          *ipc.Desktop
 	workspaceKey     string
 	auth             *auth.Engine
 	actor            WorkspaceActor
@@ -61,6 +64,7 @@ type Backend struct {
 	verifyActivation func(context.Context, workspace.ClaimEvidence) error
 	now              func() time.Time
 
+	eventReadMu    sync.Mutex
 	hostMu         sync.Mutex
 	host           Host
 	hostGeneration uint64
@@ -77,6 +81,7 @@ func New(config Config) (*Backend, error) {
 		now = time.Now
 	}
 	return &Backend{
+		desktop:          config.Desktop,
 		workspaceKey:     config.WorkspaceKey,
 		auth:             config.Auth,
 		actor:            config.Actor,

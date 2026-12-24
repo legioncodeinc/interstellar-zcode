@@ -13,6 +13,7 @@ import (
 
 type fakeNativeSetupConnection struct {
 	calls          []string
+	messageLimits  []int
 	generation     uint64
 	workspace      nativeprotocol.WorkspaceBinding
 	packageVersion string
@@ -58,8 +59,9 @@ func (f *fakeNativeSetupConnection) ListSessions(_ context.Context, binding nati
 	f.calls = append(f.calls, "list:"+binding.WorkspacePath+":"+binding.WorkspaceKey)
 	return f.sessions, nil
 }
-func (h *fakeNativeSetupConnection) Messages(_ context.Context, sessionID string, _ int) ([]nativeprotocol.VisibleMessage, error) {
+func (h *fakeNativeSetupConnection) Messages(_ context.Context, sessionID string, limit int) ([]nativeprotocol.VisibleMessage, error) {
 	h.calls = append(h.calls, "messages:"+sessionID)
+	h.messageLimits = append(h.messageLimits, limit)
 	messages := h.messages
 	if h.history != nil {
 		messages = *h.history
@@ -125,7 +127,10 @@ func TestNativeSetupObservesOrderedScopesAndCloses(t *testing.T) {
 	if !reflect.DeepEqual(fake.calls, expected) {
 		t.Fatalf("native calls = %v, want %v", fake.calls, expected)
 	}
-	if verified.FailureCode != "workspaceVerificationRequired" || verified.Protocol != 1 || verified.ZCodeVersion != "package-7" || verified.Checks[3].State != "pass" || verified.Checks[4].State != "fail" {
+	if !reflect.DeepEqual(fake.messageLimits, []int{maxNativeSetupHistoryMessages}) {
+		t.Fatalf("message limits = %v, want host-supported limit %d", fake.messageLimits, maxNativeSetupHistoryMessages)
+	}
+	if verified.FailureCode != "" || verified.InteractiveCompatible || verified.Protocol != 1 || verified.ZCodeVersion != "package-7" || verified.Checks[3].State != "pass" || verified.Checks[4].State != "NOT_RUN" || verified.Checks[4].Code != "intentionalTurnsNotRequested" || verified.Checks[5].State != "pass" {
 		t.Fatalf("ordered verification = %#v", verified)
 	}
 	if fake.closeCount != 1 {
@@ -207,13 +212,16 @@ func nativeSetupTurnPair() (*fakeNativeSetupConnection, *fakeNativeSetupConnecti
 	transcript := []nativeprotocol.VisibleMessage{}
 	primary := validFakeNativeSetupConnection()
 	primary.history = &transcript
-	primary.states = append(primary.states, nativeprotocol.LifecycleState{SessionID: "sess_designated", State: "ready", Generation: 7, Revision: 2})
+	primary.states = append(primary.states,
+		nativeprotocol.LifecycleState{SessionID: "sess_designated", State: "ready", Generation: 7, Revision: 2},
+		nativeprotocol.LifecycleState{SessionID: "sess_designated", State: "ready", Generation: 7, Revision: 2},
+	)
 	primary.sendResult = func(request nativeprotocol.SendRequest) (nativeprotocol.SendReceipt, error) {
 		transcript = append(transcript,
 			nativeprotocol.VisibleMessage{MessageID: "user-turn-1", Role: "user", Parts: []nativeprotocol.MessagePart{{Type: "text", Text: request.Content}}},
-			nativeprotocol.VisibleMessage{MessageID: "assistant-turn-1", Role: "assistant", Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Text: "synthetic acknowledgement", Type: "text"}}},
+			nativeprotocol.VisibleMessage{MessageID: "assistant-turn-1", Role: "assistant", Completed: true, Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Text: "synthetic acknowledgement", Type: "text"}}},
 		)
-		return nativeprotocol.SendReceipt{Accepted: true, SessionID: request.SessionID, NativeOperationID: "op-setup"}, nil
+		return nativeprotocol.SendReceipt{Accepted: true, SessionID: request.SessionID, StateRevision: 3, NativeOperationID: "op-setup"}, nil
 	}
 	secondary := validFakeNativeSetupConnection()
 	secondary.history = &transcript
@@ -332,7 +340,7 @@ func TestNativeSetupRejectsMirroredAssistantBodyMismatch(t *testing.T) {
 func TestNativeSetupTurnRejectsDuplicateEvidence(t *testing.T) {
 	marker := "synthetic verification marker"
 	user := nativeprotocol.VisibleMessage{MessageID: "user-1", Role: "user", Parts: []nativeprotocol.MessagePart{{Type: "text", Text: marker}}}
-	assistant := nativeprotocol.VisibleMessage{MessageID: "assistant-1", Role: "assistant", Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "acknowledged"}}}
+	assistant := nativeprotocol.VisibleMessage{MessageID: "assistant-1", Role: "assistant", Completed: true, Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "acknowledged"}}}
 	for name, messages := range map[string][]nativeprotocol.VisibleMessage{
 		"user":      {user, assistant, user},
 		"assistant": {user, assistant, assistant},
@@ -348,7 +356,7 @@ func TestNativeSetupTurnRejectsDuplicateEvidence(t *testing.T) {
 func TestNativeSetupTurnRequiresCorrelatedAssistant(t *testing.T) {
 	marker := "unique synthetic marker"
 	user := nativeprotocol.VisibleMessage{MessageID: "user-setup", Role: "user", Parts: []nativeprotocol.MessagePart{{Type: "text", Text: marker}}}
-	correlated := nativeprotocol.VisibleMessage{MessageID: "assistant-setup", Role: "assistant", Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "acknowledged"}}}
+	correlated := nativeprotocol.VisibleMessage{MessageID: "assistant-setup", Role: "assistant", Completed: true, Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "acknowledged"}}}
 	uncorrelated := correlated
 	uncorrelated.Metadata.OperationID = ""
 	independent := correlated
@@ -366,24 +374,33 @@ func TestNativeSetupTurnRequiresCorrelatedAssistant(t *testing.T) {
 	}
 }
 
-func TestNativeSetupRejectsMissingOperationID(t *testing.T) {
-	primary, _ := nativeSetupTurnPair()
+func TestNativeSetupAcceptsInputParentCorrelationWithoutOperationID(t *testing.T) {
+	primary, secondary := nativeSetupTurnPair()
 	primary.sendResult = func(request nativeprotocol.SendRequest) (nativeprotocol.SendReceipt, error) {
-		return nativeprotocol.SendReceipt{Accepted: true, SessionID: request.SessionID}, nil
+		transcript := *primary.history
+		transcript = append(transcript,
+			nativeprotocol.VisibleMessage{MessageID: "user-input-turn", Role: "user", Metadata: nativeprotocol.MessageMetadata{InputID: request.InputID}, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: request.Content}}},
+			nativeprotocol.VisibleMessage{MessageID: "assistant-input-turn", Role: "assistant", Completed: true, ParentMessageID: "user-input-turn", Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "synthetic acknowledgement"}}},
+		)
+		*primary.history = transcript
+		return nativeprotocol.SendReceipt{Accepted: true, SessionID: request.SessionID, StateRevision: 3}, nil
 	}
 	connections := 0
 	options := nativeSetupOptions()
 	options.intentionalTurns = 1
 	adapter := newNativeSetupVerificationHost(options, func(context.Context, setupOptions) (nativeSetupConnection, error) {
 		connections++
-		return primary, nil
+		if connections == 1 {
+			return primary, nil
+		}
+		return secondary, nil
 	})
 	verified, err := setup.Verify(context.Background(), adapter)
-	if err != nil || verified.FailureCode != "workspaceVerificationRequired" {
-		t.Fatalf("missing operation ID = %#v, err=%v", verified, err)
+	if err != nil || verified.FailureCode != "" {
+		t.Fatalf("input parent correlation = %#v, err=%v", verified, err)
 	}
-	if len(primary.sent) != 1 || connections != 1 || primary.closeCount != 1 {
-		t.Fatalf("missing correlation retried or leaked: sends=%d connections=%d closes=%d", len(primary.sent), connections, primary.closeCount)
+	if len(primary.sent) != 1 || connections != 2 || primary.closeCount != 1 || secondary.closeCount != 1 {
+		t.Fatalf("input correlation replay or leak: sends=%d connections=%d primary closes=%d secondary closes=%d", len(primary.sent), connections, primary.closeCount, secondary.closeCount)
 	}
 }
 

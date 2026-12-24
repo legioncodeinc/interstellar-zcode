@@ -88,9 +88,9 @@ func TestLifecycleHistoryAndExplicitSend(t *testing.T) {
 			return
 		}
 		if err := respond(server, request, map[string]any{"messages": []any{
-			map[string]any{"messageId": "msg_visible", "role": "user", "parts": []any{map[string]string{"type": "text", "text": "Visible body"}}, "synthetic": false, "visibility": "visible", "metadata": map[string]string{"inputId": "input-1"}},
-			map[string]any{"messageId": "msg_hidden", "role": "assistant", "parts": []any{map[string]string{"type": "text", "text": "Hidden body"}}, "synthetic": false, "visibility": false, "metadata": map[string]string{}},
-			map[string]any{"messageId": "msg_synthetic", "role": "assistant", "parts": []any{map[string]string{"type": "text", "text": "Synthetic body"}}, "synthetic": true, "visibility": true, "metadata": map[string]string{}},
+			map[string]any{"info": map[string]any{"messageId": "msg_visible", "sessionId": "sess_test", "role": "user", "agent": "fixture", "model": "model/fixture", "semantics": map[string]any{}, "source": "fixture", "system": []any{}, "time": map[string]any{"created": 1}, "tools": map[string]any{}, "synthetic": false, "visibility": "visible", "metadata": map[string]string{"inputId": "input-1"}}, "parts": []any{map[string]string{"type": "text", "text": "Visible body"}}},
+			map[string]any{"info": map[string]any{"messageId": "msg_hidden", "sessionId": "sess_test", "role": "assistant", "synthetic": false, "visibility": false}, "parts": []any{map[string]string{"type": "text", "text": "Hidden body"}}},
+			map[string]any{"info": map[string]any{"messageId": "msg_synthetic", "sessionId": "sess_test", "role": "assistant", "synthetic": true, "visibility": true, "metadata": map[string]string{}}, "parts": []any{map[string]string{"type": "text", "text": "Synthetic body"}}},
 		}}); err != nil {
 			done <- err
 			return
@@ -136,12 +136,12 @@ func TestLifecycleHistoryAndExplicitSend(t *testing.T) {
 			done <- err
 			return
 		}
-		request, err = readMethod(server, "model/list")
+		request, err = readMethod(server, "session/read")
 		if err != nil {
 			done <- err
 			return
 		}
-		if err := respond(server, request, map[string]any{"models": []any{map[string]any{"providerId": "provider/main", "modelId": "model/main", "reasoningLevels": []string{"high"}}}}); err != nil {
+		if err := respond(server, request, map[string]any{"settings": map[string]any{"model": map[string]any{"available": []any{map[string]any{"ref": map[string]any{"providerId": "provider/main", "modelId": "model/main"}, "reasoning": map[string]any{"levels": []any{map[string]any{"value": "high", "label": "high"}}, "defaultLevel": "high"}}}}}}); err != nil {
 			done <- err
 			return
 		}
@@ -248,12 +248,12 @@ func TestSendUncertainOutcomeDoesNotReplay(t *testing.T) {
 			done <- err
 			return
 		}
-		request, err = readMethod(server, "model/list")
+		request, err = readMethod(server, "session/read")
 		if err != nil {
 			done <- err
 			return
 		}
-		if err := respond(server, request, map[string]any{"models": []any{map[string]any{"providerId": "provider", "modelId": "model", "reasoningLevels": []string{}}}}); err != nil {
+		if err := respond(server, request, map[string]any{"settings": map[string]any{"model": map[string]any{"available": []any{map[string]any{"ref": map[string]any{"providerId": "provider", "modelId": "model"}, "reasoning": map[string]any{"levels": []any{}}}}}}}); err != nil {
 			done <- err
 			return
 		}
@@ -335,7 +335,7 @@ func TestMessageResultAllowlist(t *testing.T) {
 			done <- err
 			return
 		}
-		done <- server.writeMessage(json.RawMessage(`{"id":` + request.id.raw + `,"result":{"messages":[{"messageId":"msg","role":"user","parts":[],"synthetic":false,"visibility":true,"metadata":{},"privateTranscript":"drop"}]}}`))
+		done <- server.writeMessage(json.RawMessage(`{"id":` + request.id.raw + `,"result":{"messages":[{"info":{"messageId":"msg","sessionId":"sess_test","role":"user","synthetic":false,"visibility":true,"metadata":{},"privateTranscript":"drop"},"parts":[]}]}}`))
 	}()
 	if _, err := connection.Messages(context.Background(), "sess_test", 1); errorCode(err) != CodeInvalidResponse {
 		t.Fatalf("unknown message field error = %v", err)

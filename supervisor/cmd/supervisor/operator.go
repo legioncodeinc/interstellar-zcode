@@ -35,6 +35,7 @@ var setupVerificationHostFactory = func(options setupOptions) setup.Verification
 type setupOptions struct {
 	stateRoot, workspace, hostWorkspaceKey, projectID, displayName string
 	zcodeCommand, sessionID, role                                  string
+	packageApprovalPath, packageMetadataPath                       string
 	modelProvider, modelID, reasoningLevel                         string
 	interactiveCompatible, historyProven, apply                    bool
 	registerMCP, launchAgent, enableLifecycle                      bool
@@ -103,9 +104,12 @@ type seedReceipt struct {
 }
 
 func setupEvidence(options *setupOptions) ([]setupCheck, map[string]bool, string) {
-	verificationContext, cancelVerification := context.WithTimeout(context.Background(), 30*time.Second)
+	return verifySetup(options, setupVerificationHostFactory(*options))
+}
+func verifySetup(options *setupOptions, host setup.VerificationHost) ([]setupCheck, map[string]bool, string) {
+	verificationContext, cancelVerification := context.WithTimeout(context.Background(), 75*time.Second)
 	defer cancelVerification()
-	verified, err := setup.Verify(verificationContext, setupVerificationHostFactory(*options))
+	verified, err := setup.Verify(verificationContext, host)
 	if err != nil {
 		return []setupCheck{{Name: "protocol", State: "fail", Code: "verificationHostRequired"}}, verified.Capabilities, "verificationHostRequired"
 	}
@@ -115,13 +119,19 @@ func setupEvidence(options *setupOptions) ([]setupCheck, map[string]bool, string
 	}
 	options.protocolVersion, options.zcodeVersion = verified.Protocol, verified.ZCodeVersion
 	if verified.FailureCode == "" {
-		options.recoveryEvidence, options.desktopEvidence, options.historyEvidence = "pass", "pass", "pass"
-		options.interactiveCompatible, options.historyProven = true, true
+		options.recoveryEvidence, options.desktopEvidence = "pass", "pass"
+		options.interactiveCompatible, options.historyProven = verified.InteractiveCompatible, verified.InteractiveCompatible
+		if verified.InteractiveCompatible {
+			options.historyEvidence = "pass"
+		} else {
+			options.historyEvidence = "NOT_RUN"
+		}
 	}
 	return checks, verified.Capabilities, verified.FailureCode
 }
 
-func RunSetup(args []string) error {
+func RunSetup(args []string) error { return runSetup(args, nil) }
+func runSetup(args []string, live *nativeSetupVerificationHost) error {
 	flags := newFlagSet("setup")
 	var options setupOptions
 	flags.StringVar(&options.stateRoot, "state-root", "", "private supervisor state root")
@@ -130,6 +140,8 @@ func RunSetup(args []string) error {
 	flags.StringVar(&options.projectID, "project-id", "", "desktop project identifier")
 	flags.StringVar(&options.displayName, "display-name", "", "workspace display name")
 	flags.StringVar(&options.zcodeCommand, "zcode-command", "", "approved ZCode executable")
+	flags.StringVar(&options.packageApprovalPath, "package-approval", "", "explicit package approval JSON")
+	flags.StringVar(&options.packageMetadataPath, "package-metadata", "", "explicit package provenance JSON")
 	flags.StringVar(&options.sessionID, "session-id", "", "native session identifier")
 	flags.StringVar(&options.role, "role", "", "crew role")
 	flags.StringVar(&options.modelProvider, "model-provider", "", "model provider")
@@ -148,7 +160,7 @@ func RunSetup(args []string) error {
 	flags.StringVar(&options.recoveryEvidence, "recovery-evidence", "NOT_RUN", "recorded native recovery evidence")
 	flags.StringVar(&options.desktopEvidence, "desktop-evidence", "NOT_RUN", "recorded Desktop attachment evidence")
 	flags.StringVar(&options.historyEvidence, "history-evidence", "NOT_RUN", "recorded bidirectional history evidence")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || options.stateRoot == "" || options.zcodeCommand == "" || options.sessionID == "" || options.intentionalTurns < 0 || options.intentionalTurns > maxNativeSetupIntentionalTurns {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || options.stateRoot == "" || options.zcodeCommand == "" || options.sessionID == "" || options.intentionalTurns < 0 || options.intentionalTurns > maxNativeSetupIntentionalTurns || (options.packageApprovalPath == "") != (options.packageMetadataPath == "") {
 		return api.Reject("invalidArguments")
 	}
 	if options.role != "TARS" {
@@ -172,7 +184,18 @@ func RunSetup(args []string) error {
 	if err != nil {
 		return err
 	}
-	checks, capabilities, failureCode := setupEvidence(&options)
+	var checks []setupCheck
+	var capabilities map[string]bool
+	var failureCode string
+	if live == nil {
+		checks, capabilities, failureCode = setupEvidence(&options)
+	} else {
+		live.options = options
+		checks, capabilities, failureCode = verifySetup(&options, live)
+		if failureCode != "" {
+			return api.Reject(failureCode)
+		}
+	}
 	if !options.apply {
 		return printPublicJSON(map[string]any{"schemaVersion": 1, "operation": "setup", "state": "preview", "applied": false, "binding": previewBinding, "checks": checks, "failureCode": failureCode, "liveVerification": "NOT_RUN", "writes": "NOT_RUN"})
 	}
@@ -187,6 +210,8 @@ func RunSetup(args []string) error {
 	receipt := seedReceipt{SchemaVersion: 1, WorkspaceKey: binding.WorkspaceKey, ProtocolVersion: options.protocolVersion, ZCodeVersion: options.zcodeVersion, RequiredCapabilities: capabilities, NativeRecovery: options.recoveryEvidence, DesktopAttachment: options.desktopEvidence, BidirectionalHistory: options.historyEvidence, IntentionalTestTurns: options.intentionalTurns, EvidenceSource: "nativeHostVerified", LiveVerification: "VERIFIED", Checks: checks, FailureCode: failureCode, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
 	if failureCode != "" {
 		receipt.EvidenceSource, receipt.LiveVerification = "NOT_VERIFIED", "NOT_RUN"
+	} else if !options.interactiveCompatible {
+		receipt.LiveVerification = "NATIVE_VERIFIED_INTERACTIVE_NOT_RUN"
 	}
 	writeReceipt := func() error {
 		if err := state.WriteJSON("projects/"+binding.WorkspaceKey+"/receipts/seed.json", receipt); err != nil {
@@ -200,20 +225,41 @@ func RunSetup(args []string) error {
 		}
 		return api.Reject(failureCode)
 	}
-	actor, err := manager.Workspace(binding.WorkspaceKey)
-	if err != nil {
-		return err
+	enabled := binding
+	if !options.interactiveCompatible && (binding.Enabled || binding.InteractiveCompatible) {
+		actor, err := manager.Workspace(binding.WorkspaceKey)
+		if err != nil {
+			return err
+		}
+		enabled, err = actor.DemoteInteractive(binding.ConnectionGeneration)
+		if err != nil {
+			return err
+		}
 	}
-	generation := binding.ConnectionGeneration
-	if generation == 0 {
-		generation = 1
-	}
-	enabled, err := actor.Enable(workspace.ActivationEvidence{TrustPassed: failureCode == "", LifecyclePassed: len(checks) > 2 && checks[2].State == "pass", BidirectionalHistoryPassed: options.historyProven && len(checks) > 4 && checks[4].State == "pass", InteractiveCompatible: options.interactiveCompatible && len(checks) > 4 && checks[4].State == "pass", ConnectionGeneration: generation})
-	if err != nil {
-		return err
+	if options.interactiveCompatible {
+		actor, err := manager.Workspace(binding.WorkspaceKey)
+		if err != nil {
+			return err
+		}
+		generation := binding.ConnectionGeneration
+		if generation == 0 {
+			generation = 1
+		}
+		enabled, err = actor.Enable(workspace.ActivationEvidence{TrustPassed: failureCode == "", LifecyclePassed: len(checks) > 2 && checks[2].State == "pass", BidirectionalHistoryPassed: options.historyProven && len(checks) > 4 && checks[4].State == "pass", InteractiveCompatible: options.interactiveCompatible && len(checks) > 4 && checks[4].State == "pass", ConnectionGeneration: generation})
+		if err != nil {
+			return err
+		}
 	}
 	selection := nativeprotocol.ModelSelection{ProviderID: options.modelProvider, ModelID: options.modelID, Options: nativeprotocol.ModelOptions{ReasoningLevel: options.reasoningLevel}}
 	if err := state.WriteJSON("projects/"+binding.WorkspaceKey+"/model.json", selection); err != nil {
+		return api.Reject("storageRejected")
+	}
+	approvalPath := options.packageApprovalPath
+	if approvalPath == "" {
+		approvalPath = options.zcodeCommand + ".supervisor-approval.json"
+	}
+	durable := durableHostPackage{ExecutablePath: options.zcodeCommand, PackageApprovalPath: approvalPath, PackageMetadataPath: options.packageMetadataPath}
+	if err := state.WriteJSON("projects/"+binding.WorkspaceKey+"/host.json", durable); err != nil {
 		return api.Reject("storageRejected")
 	}
 	if options.registerMCP || options.launchAgent {
@@ -246,6 +292,9 @@ func RunSetup(args []string) error {
 	receipt.LifecycleEnabled = options.enableLifecycle
 	if err := writeReceipt(); err != nil {
 		return err
+	}
+	if live != nil {
+		return nil
 	}
 	return printPublicJSON(map[string]any{"binding": enabled, "seedReceipt": receipt})
 }
@@ -432,7 +481,7 @@ func RunIdentity(args []string) error {
 		return previewIdentity(operation, manager, bindingPath, requestPath, sessionID, role, generation)
 	}
 	if operation == "generate" {
-		if sessionID == "" || role != "TARS" && role != "COOP" || generation != 1 {
+		if sessionID == "" || !auth.Role(role).Valid() || generation != 1 {
 			return api.Reject("invalidArguments")
 		}
 		var supplied workspace.Binding
@@ -494,7 +543,7 @@ func previewIdentity(operation string, manager *workspace.Manager, bindingPath, 
 	result := map[string]any{"schemaVersion": 1, "operation": operation, "applied": false, "state": "preview", "desktopObservation": "NOT_RUN", "writes": "NOT_RUN"}
 	switch operation {
 	case "generate":
-		if sessionID == "" || role != "TARS" && role != "COOP" || generation != 1 {
+		if sessionID == "" || !auth.Role(role).Valid() || generation != 1 {
 			return api.Reject("invalidArguments")
 		}
 		var supplied workspace.Binding

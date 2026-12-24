@@ -7,6 +7,21 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/crew-hook.mjs\" SessionStart",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/crew-hook.mjs\" SessionStart --section guides",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/crew-hook.mjs\" SessionStart --section contract",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/crew-hook.mjs\" SessionStart --section loadout",
+            "timeout": 10
           }
         ]
       }
@@ -17,6 +32,21 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/crew-hook.mjs\" UserPromptSubmit",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/crew-hook.mjs\" UserPromptSubmit --section guides",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/crew-hook.mjs\" UserPromptSubmit --section contract",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/crew-hook.mjs\" UserPromptSubmit --section loadout",
             "timeout": 10
           }
         ]

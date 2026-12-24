@@ -12,6 +12,7 @@ type State string
 
 const (
 	StateStarting State = "starting"
+	StateIdle     State = "idle"
 	StateHealthy  State = "healthy"
 	StateDegraded State = "degraded"
 	StatePaused   State = "paused"
@@ -24,6 +25,7 @@ type Readiness string
 const (
 	ReadinessUnknown     Readiness = "unknown"
 	ReadinessStarting    Readiness = "starting"
+	ReadinessIdle        Readiness = "waiting for a crew role"
 	ReadinessReady       Readiness = "ready"
 	ReadinessRecovering  Readiness = "recovering"
 	ReadinessUnavailable Readiness = "unavailable"
@@ -61,6 +63,9 @@ const (
 // Snapshot is an immutable, metadata-only view of the supervisor. A sender must
 // not modify a Snapshot or its Workspaces slice after publishing it.
 type Snapshot struct {
+	Connected          bool
+	Working            bool
+	Progress           string
 	State              State
 	Workspaces         []WorkspaceSnapshot
 	ReadySessions      int
@@ -72,23 +77,42 @@ type Snapshot struct {
 
 // WorkspaceSnapshot contains no project paths, message text, logs, or model data.
 type WorkspaceSnapshot struct {
-	Key                string
-	Label              string
-	State              State
-	Readiness          Readiness
-	Lifecycle          Lifecycle
-	Compatibility      Compatibility
-	PendingMail        int
-	PriorityMail       int
-	OldestPending      time.Duration
-	LastDeliveryResult string
-	LastErrorCode      string
-	DeadLetters        int
+	Crew                     []Member
+	Recent                   []Handoff
+	Ready, Recovering, Owned int
+	Key                      string
+	Label                    string
+	State                    State
+	Readiness                Readiness
+	Lifecycle                Lifecycle
+	Compatibility            Compatibility
+	PendingMail              int
+	PriorityMail             int
+	OldestPending            time.Duration
+	LastDeliveryResult       string
+	LastErrorCode            string
+	DeadLetters              int
+	Delivered                int
+}
+
+type Member struct {
+	Role, State string
+	Generation  uint64
+	Owned       bool
+}
+
+type Handoff struct {
+	From, To, Age string
 }
 
 // Clone returns a deep copy suitable for handing across an immutable boundary.
 func (s Snapshot) Clone() Snapshot {
 	s.Workspaces = append([]WorkspaceSnapshot(nil), s.Workspaces...)
+	for i := range s.Workspaces {
+		w := &s.Workspaces[i]
+		w.Crew = append([]Member(nil), w.Crew...)
+		w.Recent = append([]Handoff(nil), w.Recent...)
+	}
 	return s
 }
 
@@ -114,6 +138,7 @@ func normalizeSnapshot(s Snapshot) Snapshot {
 		w.PendingMail = boundedCount(w.PendingMail)
 		w.PriorityMail = boundedCount(w.PriorityMail)
 		w.DeadLetters = boundedCount(w.DeadLetters)
+		w.Delivered = boundedCount(w.Delivered)
 		w.OldestPending = boundedAge(w.OldestPending)
 		w.LastDeliveryResult = boundedCode(w.LastDeliveryResult)
 		w.LastErrorCode = boundedCode(w.LastErrorCode)
@@ -123,7 +148,7 @@ func normalizeSnapshot(s Snapshot) Snapshot {
 
 func validState(s State) State {
 	switch s {
-	case StateHealthy, StateDegraded, StatePaused, StateOffline:
+	case StateHealthy, StateIdle, StateDegraded, StatePaused, StateOffline:
 		return s
 	default:
 		// Unknown and missing state must never look healthy.
@@ -133,7 +158,7 @@ func validState(s State) State {
 
 func validReadiness(r Readiness) Readiness {
 	switch r {
-	case ReadinessStarting, ReadinessReady, ReadinessRecovering, ReadinessUnavailable:
+	case ReadinessStarting, ReadinessIdle, ReadinessReady, ReadinessRecovering, ReadinessUnavailable:
 		return r
 	default:
 		return ReadinessUnknown
@@ -203,4 +228,33 @@ func boundedCode(s string) string {
 		return "invalidErrorCode"
 	}
 	return s
+}
+
+func orbitState(s Snapshot) string {
+	if s.State == StatePaused {
+		return "paused"
+	}
+	if !s.Connected || s.State == StateOffline || s.LastErrorCode != "" {
+		return "error"
+	}
+	for _, w := range s.Workspaces {
+		if w.DeadLetters > 0 {
+			return "error"
+		}
+		for _, m := range w.Crew {
+			if m.State == "error" {
+				return "error"
+			}
+		}
+	}
+	if s.RecoveringSessions > 0 {
+		return "recovering"
+	}
+	if s.State == StateDegraded {
+		return "error"
+	}
+	if s.Working || s.Progress != "" || s.PendingMail > 0 {
+		return "working"
+	}
+	return "healthy"
 }

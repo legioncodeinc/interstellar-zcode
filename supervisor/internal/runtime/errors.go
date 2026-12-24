@@ -74,6 +74,7 @@ var nativeCodes = map[string]string{
 }
 
 var localCodes = map[string]struct{}{
+	"desktopDisconnected": {}, "desktopOutcomeUnknown": {}, "desktopRejected": {}, "desktop-busy": {}, "desktop-rejected": {}, "desktop-forbidden": {}, "desktop-missing": {}, "desktop-unavailable": {}, "desktop-not-granted": {}, "desktop-mismatch": {}, "desktop-unknown": {},
 	"invalidToolInput": {}, "methodUnknown": {}, "internalError": {},
 	"delegationRejected": {}, "principalProofRejected": {},
 	"timeout": {}, "canceled": {}, "responseTooLarge": {},

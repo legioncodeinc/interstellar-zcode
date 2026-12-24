@@ -7,6 +7,7 @@ import (
 
 	"github.com/legioncodeinc/interstellar-supervisor/internal/api"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/auth"
+	"github.com/legioncodeinc/interstellar-supervisor/internal/ipc"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/nativeprotocol"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/workspace"
 )
@@ -52,13 +53,28 @@ func (b *Backend) route(ctx context.Context, authenticated auth.AuthenticatedCon
 	if metadata.State != workspace.ReadyToSend {
 		return nil, api.Reject("invalidMessageTransition")
 	}
-	observation, err := b.observeSession(ctx, actor, workspace.Claim{
-		Role: claim.Role, SessionID: claim.SessionID, ClaimGeneration: claim.ClaimGeneration,
-		ConnectionGeneration: claim.ConnectionGeneration,
-	}, true)
-	if err != nil {
-		b.failBeforeSend(actor, recipient, metadata, err)
-		return nil, err
+	// Validate the recipient with the transport that will actually deliver.
+	// Desktop rechecks it at admission. The lifecycle probe owns the separate
+	// app-server event cursor, which can advance while Desktop is receiving.
+	var observation hostObservation
+	if b.desktop != nil {
+		probe, probeErr := b.desktop.Call(ctx, ipc.DesktopRequest{Action: "inspect", Path: binding.Workspace.WorkspacePath, SessionID: claim.SessionID, RequestID: "inspect-" + metadata.MessageID})
+		if probeErr == nil && probe.SessionID != claim.SessionID {
+			probeErr = api.Reject("desktop-mismatch")
+		}
+		if probeErr == nil && probe.State != "idle" {
+			probeErr = api.Reject("desktop-busy")
+		}
+		if probeErr != nil {
+			b.failBeforeSend(actor, recipient, metadata, api.Reject(nativeprotocol.CodeRuntimeNotReady))
+			return nil, probeErr
+		}
+	} else {
+		observation, err = b.observeSession(ctx, actor, claim, true)
+		if err != nil {
+			b.failBeforeSend(actor, recipient, metadata, err)
+			return nil, err
+		}
 	}
 	current, err = b.transition(actor, workspace.TransitionRequest{
 		MessageID: metadata.MessageID, From: workspace.ReadyToSend, To: workspace.Sending,
@@ -66,6 +82,26 @@ func (b *Backend) route(ctx context.Context, authenticated auth.AuthenticatedCon
 	})
 	if err != nil {
 		return nil, err
+	}
+	if b.desktop != nil {
+		// Only Desktop can publish into the open renderer and task index. Never
+		// fall through to a standalone app-server after a rejected or unknown write.
+		result, err := b.desktop.Call(ctx, ipc.DesktopRequest{Action: "send", Path: binding.Workspace.WorkspacePath, SessionID: claim.SessionID, RequestID: metadata.MessageID, Prompt: params.Text})
+		if err != nil || result.SessionID != claim.SessionID || result.CommandID == "" || len(result.CommandID) > 240 {
+			if err == nil {
+				err = api.Reject("desktop-mismatch")
+			}
+			code := api.ErrorCode(err)
+			switch code {
+			case "desktop-busy", "desktopDisconnected", "desktop-not-granted", "desktop-unavailable", "desktop-forbidden", "desktop-rejected", "desktop-missing":
+				b.failAfterSend(actor, recipient, current, api.Reject(nativeprotocol.CodeRuntimeNotReady))
+			default:
+				b.failAfterSend(actor, recipient, current, api.Reject(nativeprotocol.CodeReconcileRequired))
+			}
+			return nil, err
+		}
+		receipt.Via = "desktop"
+		return b.recordDelivery(actor, recipient, current, receipt, "desktop:"+result.CommandID)
 	}
 	sendReceipt, err := b.sendToHost(ctx, actor, claim, params.Text)
 	if err == nil && (!sendReceipt.Accepted || sendReceipt.SessionID != claim.SessionID) {
@@ -79,11 +115,17 @@ func (b *Backend) route(ctx context.Context, authenticated auth.AuthenticatedCon
 		b.failAfterSend(actor, recipient, current, api.Reject(nativeprotocol.CodeReconcileRequired))
 		return nil, err
 	}
+	if sendReceipt.NativeOperationID == "" && sendReceipt.InputID != "" {
+		sendReceipt.NativeOperationID = "input:" + sendReceipt.InputID
+	}
+	return b.recordDelivery(actor, recipient, current, receipt, sendReceipt.NativeOperationID)
+}
+func (b *Backend) recordDelivery(actor WorkspaceActor, recipient workspace.Recipient, current workspace.Message, receipt workspace.RouteReceipt, operation string) (json.RawMessage, error) {
 	acknowledged := b.now().UTC().Format(time.RFC3339Nano)
-	current, err = b.transition(actor, workspace.TransitionRequest{
+	current, err := b.transition(actor, workspace.TransitionRequest{
 		MessageID: current.MessageID, From: workspace.Sending, To: workspace.Delivered,
 		ExpectedSequence: current.Sequence, Recipient: recipient,
-		Receipt: &workspace.DeliveryReceipt{NativeOperationID: sendReceipt.NativeOperationID, AcknowledgedAt: acknowledged, Confirmed: true},
+		Receipt: &workspace.DeliveryReceipt{NativeOperationID: operation, AcknowledgedAt: acknowledged, Confirmed: true},
 	})
 	if err != nil {
 		return nil, err
@@ -144,7 +186,12 @@ func (b *Backend) sendToHost(ctx context.Context, actor WorkspaceActor, claim wo
 	if err != nil {
 		return nativeprotocol.SendReceipt{}, err
 	}
+	inputID, err := nativeprotocol.NewInputID()
+	if err != nil {
+		return nativeprotocol.SendReceipt{}, err
+	}
 	return host.Send(ctx, nativeprotocol.SendRequest{
+		InputID: inputID, RequireNextStateRevision: true,
 		SessionID: claim.SessionID, Content: text, ToolDenylist: []string{},
 		ModelSelection: b.model, ProviderRefreshReason: "supervisorRoute",
 	})

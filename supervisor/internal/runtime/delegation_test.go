@@ -271,3 +271,29 @@ func TestDelegationRequiresAuthenticatedRequestProof(t *testing.T) {
 		t.Fatalf("unsigned delegation error = %v", err)
 	}
 }
+
+func TestDelegationWakesOnlyAnUnloadedParent(t *testing.T) {
+	for _, state := range []string{"unloaded", "busy"} {
+		t.Run(state, func(t *testing.T) {
+			f := newRuntimeFixture(t)
+			releaseFixtureCOOP(t, f)
+			host := f.hosts["a"]
+			parent := host.states["sess_tars"]
+			parent.State = state
+			host.states["sess_tars"] = parent
+			starts, sends := host.ensureCalls, host.sendCalls
+			req := runtimeDelegationRequest(t, f, "a", "deleg_wake_parent_01")
+			req.Child.Role = auth.RoleKIPP
+			_, _, err := callRuntimeDelegation(f, f.clients["a:tars"], f.backends["a"], req, nil)
+			if state == "unloaded" && (err != nil || host.ensureCalls != starts+1) {
+				t.Fatalf("wake before delegation: %v", err)
+			}
+			if state == "busy" && (err == nil || host.ensureCalls != starts) {
+				t.Fatal("busy parent interrupted or accepted")
+			}
+			if host.sendCalls != sends {
+				t.Fatal("delegation issued model work")
+			}
+		})
+	}
+}

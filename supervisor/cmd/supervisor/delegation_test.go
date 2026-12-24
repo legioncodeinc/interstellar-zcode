@@ -269,14 +269,30 @@ func (f *commandDelegationFixture) activateBRAND(t *testing.T, name string) {
 	}
 	keyID, _ := auth.PublicKeyID(publicKey)
 	identity := auth.Identity{WorkspaceKey: f.bindings[name].WorkspaceKey, SessionID: "sess_brand_" + name, Role: auth.RoleBRAND, PrincipalGeneration: 1, KeyID: keyID}
-	principal, err := f.engine.RegisterPrincipal(auth.Principal{WorkspaceKey: identity.WorkspaceKey, SessionID: identity.SessionID, Role: identity.Role, PrincipalGeneration: 1, KeyID: keyID, PublicKey: publicKey})
+	f.hosts[name].sessions[identity.SessionID] = nativeprotocol.LifecycleState{SessionID: identity.SessionID, State: "ready", Generation: 1, Revision: 1}
+	parent := f.parents[name].Identity
+	parentID, _ := auth.PrincipalID(parent)
+	ticket := bootstrap.DelegationRequest{SchemaVersion: 1, Operation: "delegate-principal", DelegationID: "deleg_brand_fixture_" + name, WorkspaceKey: identity.WorkspaceKey,
+		Parent: bootstrap.DelegationParent{PrincipalID: parentID, Role: auth.RoleTARS, SessionID: parent.SessionID, ClaimGeneration: 1},
+		Child:  bootstrap.DelegationChild{SessionID: identity.SessionID, Role: identity.Role, PrincipalGeneration: 1, PublicKey: base64.RawURLEncoding.EncodeToString(publicKey), ProofAlgorithm: auth.Algorithm, Scope: "test incident lead"}}
+	canonical, err := auth.CanonicalJSON(ticket)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.engine.ConfirmPrincipal(principal.ID, 1); err != nil {
+	if _, err := dispatchDelegation(context.Background(), f.core, parent, f.parentKeys[name], canonical); err != nil {
 		t.Fatal(err)
 	}
-	f.hosts[name].sessions[identity.SessionID] = nativeprotocol.LifecycleState{SessionID: identity.SessionID, State: "ready", Generation: 1, Revision: 1}
+	if err := bootstrap.RecordDelegationRuntimeAcceptance(f.state, ticket); err != nil {
+		t.Fatal(err)
+	}
+	record, _, err := bootstrap.SaveDelegation(f.state, ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	principal, ok := f.engine.Principal(record.ChildPrincipalID)
+	if !ok || principal.Identity() != identity {
+		t.Fatal("missing delegated BRAND identity")
+	}
 	now := time.Now().UTC()
 	registration := bootstrap.Registration{
 		SchemaVersion: 1, PrincipalID: principal.ID, WorkspaceKey: identity.WorkspaceKey, SessionID: identity.SessionID,

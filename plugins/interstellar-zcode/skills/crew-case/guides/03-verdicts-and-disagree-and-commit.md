@@ -27,7 +27,7 @@ Rules:
 
 ## Who gets it
 
-One batched message to the sender, with a copy to TARS. Not to the owner: CASE contacts the owner only when the owner or TARS asks it to. Use `mcp__crew-router__route`; when CASE runs as a subagent, the `Agent` return value carries its report to the orchestrator, and onward inter-agent or inter-session messages still use MCP.
+One batched message to the sender, with a copy to TARS. Not to the owner: CASE contacts the owner only when the owner or TARS asks it to. Use `interstellar-supervisor`; when CASE runs as a subagent, the `Agent` return value carries its report to the orchestrator, and onward inter-agent or inter-session messages still use MCP.
 
 ## Changing a verdict
 

@@ -117,15 +117,24 @@ func runCore(stateRoot string, config setup.Config, showTray bool) error {
 	defer stop()
 	service := core.NewService(nil)
 	defer closeCoreService(service)
-	if _, _, _, err := registerWorkspaces(service, stateRoot, config); err != nil {
-		return err
-	}
-	service.SetLifecycle(config.Lifecycle.Enabled, probeInterval(config))
 	server, err := ipc.Listen(stateRoot, service.Generation(), os.Getpid(), service)
 	if err != nil {
 		return err
 	}
-	return superviseCore(ctx, stop, service, server, stateRoot, showTray, runTray)
+	bridge, err := ipc.ListenDesktop(stateRoot)
+	if err != nil {
+		server.Close()
+		return err
+	}
+	defer bridge.Close()
+	state, manager, engine, err := registerWorkspaces(service, stateRoot, config, bridge)
+	if err != nil {
+		server.Close()
+		return err
+	}
+	service.SetLifecycle(config.Lifecycle.Enabled, probeInterval(config))
+	desktop := &desktopController{bridge: bridge, service: service, state: state, manager: manager, engine: engine, config: config}
+	return superviseCore(ctx, stop, service, server, stateRoot, showTray, desktop.runTray)
 }
 
 func closeCoreService(service *core.Service) {

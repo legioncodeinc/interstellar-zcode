@@ -11,7 +11,7 @@ Role-specific facts for LADY. The roster, ownership, authority, message grammar,
 | Write the run workspace and reports | `Write` | Only inside the run workspace and `crew/lady/` |
 | Check an outside fact (a CVE, a version's behaviour) | `WebSearch`, `WebFetch` | Cite the source and the date read |
 | Dispatch audit agents | The session's subagent tool | Top-level session only. The agent's own tool list has none, so as a subagent LADY runs inline or returns a dispatch list |
-| Talk to TARS and OWEL | `mcp__crew-router__route`; the `Agent` return value is only a subagent report | Per the contract's Messages section |
+| Talk to TARS and OWEL | `interstellar-supervisor`; the `Agent` return value is only a subagent report | Per the contract's Messages section |
 
 The agent's tool list has no `Edit`. That removes one way to change code; `Bash` and `Write` could still do it, so read-only remains a rule LADY follows, not a sandbox.
 

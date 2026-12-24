@@ -54,7 +54,7 @@ func Record(state *store.Store, workspaceKey string) func(context.Context, HostR
 		if err != nil || record.ClaimGeneration != expectedGeneration {
 			return api.Reject("staleClaim")
 		}
-		if record.Role == "COOP" {
+		if record.Role != "TARS" {
 			evidence := workspace.ClaimEvidence{WorkspaceKey: workspaceKey, SessionID: record.SessionID, Role: record.Role, ClaimGeneration: record.ClaimGeneration, ConnectionGeneration: binding.ConnectionGeneration, ObservedAt: record.ObservedAt}
 			if err := verifyDelegatedClaim(state, roster, evidence); err != nil {
 				return err
@@ -94,7 +94,7 @@ func Verify(state *store.Store, workspaceKey string) func(context.Context, works
 		if err != nil || evidence.ClaimGeneration != expectedGeneration {
 			return api.Reject("staleClaim")
 		}
-		if evidence.Role == "COOP" {
+		if evidence.Role != "TARS" {
 			if err := verifyDelegatedClaim(state, roster, evidence); err != nil {
 				return err
 			}

@@ -109,11 +109,11 @@ func RunHook(args []string) error {
 	if err != nil {
 		return err
 	}
-	if identity.WorkspaceKey != workspaceKey || identity.SessionID != input.SessionID || identity.Role != auth.RoleTARS && identity.Role != auth.RoleCOOP ||
+	if identity.WorkspaceKey != workspaceKey || identity.SessionID != input.SessionID || !identity.Role.Valid() ||
 		identity.Role == auth.RoleTARS && identity.PrincipalGeneration != 1 {
 		return api.Reject("principalProofRejected")
 	}
-	if identity.Role == auth.RoleCOOP {
+	if identity.Role != auth.RoleTARS {
 		if _, err := bootstrap.DelegationForIdentity(state, identity.Identity); err != nil {
 			return err
 		}

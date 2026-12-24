@@ -134,6 +134,10 @@ func (b *Backend) observeSession(ctx context.Context, actor WorkspaceActor, clai
 	if _, ok := host.(eventCursorHost); !ok {
 		return observation, nil
 	}
+	// An event read and its follow-up observation consume the same cursor.
+	// Serialize these pairs across scheduler and signed keepalive requests.
+	b.eventReadMu.Lock()
+	defer b.eventReadMu.Unlock()
 	before, err := nativeHistoryMarker(ctx, host, claim.SessionID)
 	if err != nil {
 		return observation, err

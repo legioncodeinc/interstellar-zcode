@@ -18,6 +18,7 @@ Each fresh output contains:
 
 - `Interstellar Supervisor.app/Contents/Info.plist` and `PkgInfo` with fixed bundle identity, version, minimum macOS version, and agent metadata.
 - One signed-input executable in `Contents/MacOS`. The word input does not mean a signature was created or checked.
+- The approved application icon in `Contents/Resources/Interstellar.icns`. AppKit draws the menu bar orbit as a monochrome template.
 - Five existing first-party tray PNG assets under `Contents/Resources/tray`.
 - First-party and third-party license notices under `Contents/Resources/licenses`.
 - `Contents/Resources/build/release.json` and `build-metadata.json` with architecture, build flags, Go toolchain, and module versions. These module records are metadata, not an SBOM or an independent license review.

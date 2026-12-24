@@ -35,7 +35,7 @@ func LocalInstallationPaths(home string) (InstallationPaths, error) {
 	return InstallationPaths{
 		Home:                 home,
 		AppBundle:            appBundle,
-		SupervisorExecutable: filepath.Join(appBundle, "Contents", "MacOS", "supervisor"),
+		SupervisorExecutable: filepath.Join(appBundle, "Contents", "MacOS", "interstellar-supervisor"),
 		ConfigFile:           filepath.Join(appSupport, "config.json"),
 		StateRoot:            stateRoot,
 		ControlSocket:        filepath.Join(stateRoot, "control", "supervisor.sock"),

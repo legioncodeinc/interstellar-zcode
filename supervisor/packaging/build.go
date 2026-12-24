@@ -205,6 +205,7 @@ func writePackageFiles(source, app string, release Release, architectures []stri
 		data                []byte
 	}{
 		{destination: filepath.Join(app, "Contents", "Info.plist"), data: info},
+		{source: filepath.Join(source, "internal", "tray", "assets", "Interstellar.icns"), destination: filepath.Join(app, "Contents", "Resources", "Interstellar.icns")},
 		{destination: filepath.Join(app, "Contents", "PkgInfo"), data: []byte("APPL????")},
 		{destination: filepath.Join(app, ReleasePath), data: releaseData},
 		{destination: filepath.Join(app, MetadataPath), data: metadataData},
@@ -251,6 +252,7 @@ func infoPlist(release Release) ([]byte, error) {
 	}
 	entries := []struct{ key, value string }{
 		{"CFBundleDevelopmentRegion", "en"}, {"CFBundleExecutable", release.ExecutableName},
+		{"CFBundleIconFile", "Interstellar.icns"},
 		{"CFBundleIdentifier", release.BundleIdentifier}, {"CFBundleInfoDictionaryVersion", "6.0"},
 		{"CFBundleName", release.BundleName}, {"CFBundleDisplayName", release.BundleName},
 		{"CFBundlePackageType", "APPL"}, {"CFBundleShortVersionString", release.Version},

@@ -142,3 +142,10 @@ func TestSnapshotCloneDeepCopiesWorkspaces(t *testing.T) {
 		t.Fatal("clone shares workspace storage with source")
 	}
 }
+
+func TestTrayReportsDeliveredCountWithoutInferringLastResult(t *testing.T) {
+	p := Present(Snapshot{Workspaces: []WorkspaceSnapshot{{Label: "Test", Delivered: 6, LastErrorCode: "timeout"}}})
+	if got := p.Workspaces[0]; got.LastDelivery != "Delivered: 6" || got.LastError != "Last error: timeout" {
+		t.Fatalf("unexpected mailbox detail: %+v", got)
+	}
+}
