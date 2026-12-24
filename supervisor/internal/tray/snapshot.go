@@ -86,6 +86,7 @@ type WorkspaceSnapshot struct {
 	LastDeliveryResult string
 	LastErrorCode      string
 	DeadLetters        int
+	Delivered          int
 }
 
 // Clone returns a deep copy suitable for handing across an immutable boundary.
@@ -116,6 +117,7 @@ func normalizeSnapshot(s Snapshot) Snapshot {
 		w.PendingMail = boundedCount(w.PendingMail)
 		w.PriorityMail = boundedCount(w.PriorityMail)
 		w.DeadLetters = boundedCount(w.DeadLetters)
+		w.Delivered = boundedCount(w.Delivered)
 		w.OldestPending = boundedAge(w.OldestPending)
 		w.LastDeliveryResult = boundedCode(w.LastDeliveryResult)
 		w.LastErrorCode = boundedCode(w.LastErrorCode)

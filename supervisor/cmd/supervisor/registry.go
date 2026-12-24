@@ -62,27 +62,7 @@ func registerWorkspaces(service *core.Service, stateRoot string, config setup.Co
 		if err != nil {
 			return nil, nil, nil, api.Reject("storageRejected")
 		}
-		selection := modelSelection(state, binding.WorkspaceKey)
-		host := hostFactory(config.ZCode.CLICommand)
-		var durable durableHostPackage
-		if err := state.ReadJSON("projects/"+binding.WorkspaceKey+"/host.json", &durable); err == nil {
-			host = hostFactoryWithPackage(durable.ExecutablePath, durable.PackageApprovalPath, durable.PackageMetadataPath)
-		} else if !store.IsNotFound(err) {
-			return nil, nil, nil, api.Reject("storageRejected")
-		}
-		backend, err := supervisorRuntime.New(supervisorRuntime.Config{
-			WorkspaceKey:     binding.WorkspaceKey,
-			Auth:             engine,
-			Manager:          manager,
-			HostFactory:      host,
-			OriginalModel:    selection,
-			VerifyActivation: bootstrap.Verify(state, binding.WorkspaceKey),
-			Now:              time.Now,
-		})
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		if err := service.Register(binding.WorkspaceKey, backend); err != nil {
+		if err := registerOne(service, state, manager, engine, config, binding); err != nil {
 			return nil, nil, nil, err
 		}
 	}
@@ -166,4 +146,31 @@ func safeAuthError(err error) error {
 		return api.Reject(string(code))
 	}
 	return api.Reject("principalProofRejected")
+}
+
+func registerOne(service *core.Service, state *store.Store, manager *workspace.Manager, engine *auth.Engine, config setup.Config, binding workspace.Binding) error {
+	selection := modelSelection(state, binding.WorkspaceKey)
+	host := hostFactory(config.ZCode.CLICommand)
+	var durable durableHostPackage
+	if err := state.ReadJSON("projects/"+binding.WorkspaceKey+"/host.json", &durable); err == nil {
+		host = hostFactoryWithPackage(durable.ExecutablePath, durable.PackageApprovalPath, durable.PackageMetadataPath)
+	} else if !store.IsNotFound(err) {
+		return api.Reject("storageRejected")
+	}
+	backend, err := supervisorRuntime.New(supervisorRuntime.Config{
+		WorkspaceKey:     binding.WorkspaceKey,
+		Auth:             engine,
+		Manager:          manager,
+		HostFactory:      host,
+		OriginalModel:    selection,
+		VerifyActivation: bootstrap.Verify(state, binding.WorkspaceKey),
+		Now:              time.Now,
+	})
+	if err != nil {
+		return err
+	}
+	if err := service.Register(binding.WorkspaceKey, backend); err != nil {
+		return err
+	}
+	return nil
 }

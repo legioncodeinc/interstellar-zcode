@@ -32,6 +32,7 @@ type statusSnapshot struct {
 			Pending         int    `json:"pending"`
 			PriorityPending int    `json:"priorityPending"`
 			DeadLetter      int    `json:"deadLetter"`
+			Delivered       int    `json:"delivered"`
 			LastErrorCode   string `json:"lastErrorCode"`
 		} `json:"mailbox"`
 	} `json:"workspaces"`
@@ -41,10 +42,19 @@ func logsRoot(stateRoot string) string {
 	return filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(stateRoot))), "Logs", "Interstellar Supervisor")
 }
 
-func runTray(ctx context.Context, service *core.Service, stateRoot string, shutdown func()) error {
+func (d *desktopController) runTray(ctx context.Context, service *core.Service, stateRoot string, shutdown func()) error {
 	logRoot := logsRoot(stateRoot)
+	go d.reconnectCrew(ctx)
 	presentation := func() tray.Presentation { return tray.Present(readTraySnapshot(ctx, service)) }
 	actions := tray.Actions{
+		BindWorkspace: func() { d.perform(ctx, d.bindWorkspace) },
+		TestCrew: func(key string) {
+			d.perform(ctx, func(ctx context.Context) (string, error) { return d.checkCrew(ctx, key) })
+		},
+		StartCrew: func(key string) {
+			d.perform(ctx, func(ctx context.Context) (string, error) { return d.startCrew(ctx, key) })
+		},
+
 		ShowSummary: func() {
 			p := presentation()
 			lines := []string{p.SummaryTitle, p.ProjectSummary, p.SessionSummary, p.MailSummary, p.LastError}
@@ -56,7 +66,7 @@ func runTray(ctx context.Context, service *core.Service, stateRoot string, shutd
 		ShowWorkspace: func(key string) {
 			for _, row := range presentation().Workspaces {
 				if row.Key == key {
-					tray.ShowDetails(row.Title, strings.Join([]string{row.Readiness, row.Lifecycle, row.Compatibility, row.Mail, row.LastError}, "\n"))
+					tray.ShowDetails(row.Title, strings.Join([]string{row.Readiness, row.Lifecycle, row.Compatibility, row.Mail, row.LastDelivery, row.LastError, d.crewSummary(key)}, "\n"))
 					return
 				}
 			}
@@ -70,7 +80,7 @@ func runTray(ctx context.Context, service *core.Service, stateRoot string, shutd
 					lines = append(lines, "", "See Workspaces for individual queues.")
 					break
 				}
-				lines = append(lines, "", row.Title, row.Mail)
+				lines = append(lines, "", row.Title, row.Mail, row.LastDelivery)
 			}
 			tray.ShowDetails("Mailbox status", strings.Join(lines, "\n"))
 		},
@@ -159,8 +169,8 @@ func readTraySnapshot(ctx context.Context, service *core.Service) tray.Snapshot 
 			State: tray.StateStarting, Readiness: tray.ReadinessStarting,
 			Lifecycle: tray.LifecycleStarting, Compatibility: tray.CompatibilityUnknown,
 			PendingMail: workspace.Mailbox.Pending, PriorityMail: workspace.Mailbox.PriorityPending,
-			DeadLetters: workspace.Mailbox.DeadLetter, LastErrorCode: errorCode,
-			LastDeliveryResult: errorCode,
+			DeadLetters: workspace.Mailbox.DeadLetter, Delivered: workspace.Mailbox.Delivered, LastErrorCode: errorCode,
+			LastDeliveryResult: workspace.Mailbox.LastErrorCode,
 		}
 		healthy := workspace.State == "healthy" || workspace.State == "ready" || workspace.State == "running"
 		if workspace.Health["recovering"] > 0 || workspace.Health["error"] > 0 || errorCode != "" {
@@ -170,7 +180,7 @@ func readTraySnapshot(ctx context.Context, service *core.Service) tray.Snapshot 
 			row.Compatibility = tray.CompatibilityCompatible
 		}
 		claims, hasRoster := workspace.Roles["total"]
-		if workspace.State == "starting" && hasRoster && claims == 0 && workspace.Health["total"] == 0 &&
+		if (workspace.State == "starting" || workspace.State == "") && hasRoster && claims == 0 && workspace.Health["total"] == 0 &&
 			workspace.BindingLabels.Enabled && workspace.BindingLabels.InteractiveCompatible && errorCode == "" {
 			row.State = tray.StateIdle
 			row.Readiness = tray.ReadinessIdle

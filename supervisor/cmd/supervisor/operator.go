@@ -104,9 +104,12 @@ type seedReceipt struct {
 }
 
 func setupEvidence(options *setupOptions) ([]setupCheck, map[string]bool, string) {
-	verificationContext, cancelVerification := context.WithTimeout(context.Background(), 30*time.Second)
+	return verifySetup(options, setupVerificationHostFactory(*options))
+}
+func verifySetup(options *setupOptions, host setup.VerificationHost) ([]setupCheck, map[string]bool, string) {
+	verificationContext, cancelVerification := context.WithTimeout(context.Background(), 75*time.Second)
 	defer cancelVerification()
-	verified, err := setup.Verify(verificationContext, setupVerificationHostFactory(*options))
+	verified, err := setup.Verify(verificationContext, host)
 	if err != nil {
 		return []setupCheck{{Name: "protocol", State: "fail", Code: "verificationHostRequired"}}, verified.Capabilities, "verificationHostRequired"
 	}
@@ -127,7 +130,8 @@ func setupEvidence(options *setupOptions) ([]setupCheck, map[string]bool, string
 	return checks, verified.Capabilities, verified.FailureCode
 }
 
-func RunSetup(args []string) error {
+func RunSetup(args []string) error { return runSetup(args, nil) }
+func runSetup(args []string, live *nativeSetupVerificationHost) error {
 	flags := newFlagSet("setup")
 	var options setupOptions
 	flags.StringVar(&options.stateRoot, "state-root", "", "private supervisor state root")
@@ -180,7 +184,18 @@ func RunSetup(args []string) error {
 	if err != nil {
 		return err
 	}
-	checks, capabilities, failureCode := setupEvidence(&options)
+	var checks []setupCheck
+	var capabilities map[string]bool
+	var failureCode string
+	if live == nil {
+		checks, capabilities, failureCode = setupEvidence(&options)
+	} else {
+		live.options = options
+		checks, capabilities, failureCode = verifySetup(&options, live)
+		if failureCode != "" {
+			return api.Reject(failureCode)
+		}
+	}
 	if !options.apply {
 		return printPublicJSON(map[string]any{"schemaVersion": 1, "operation": "setup", "state": "preview", "applied": false, "binding": previewBinding, "checks": checks, "failureCode": failureCode, "liveVerification": "NOT_RUN", "writes": "NOT_RUN"})
 	}
@@ -277,6 +292,9 @@ func RunSetup(args []string) error {
 	receipt.LifecycleEnabled = options.enableLifecycle
 	if err := writeReceipt(); err != nil {
 		return err
+	}
+	if live != nil {
+		return nil
 	}
 	return printPublicJSON(map[string]any{"binding": enabled, "seedReceipt": receipt})
 }

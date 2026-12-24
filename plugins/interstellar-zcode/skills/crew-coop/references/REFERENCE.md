@@ -11,7 +11,7 @@ Role-specific facts for COOP. The roster, ownership, authority, message grammar,
 | Run checks, git on its own branch, `ledger.mjs spool` | `Bash` |
 | Load the loadout and the routed specialist's guide | `Skill` |
 | Look up current library or platform facts | `WebSearch`, `WebFetch` |
-| Message TARS, OWEL, MURPH, MOON | `mcp__crew-router__route`; the `Agent` return value is only a subagent report, not an alternate messaging channel |
+| Message TARS, OWEL, MURPH, MOON | `interstellar-supervisor`; the `Agent` return value is only a subagent report, not an alternate messaging channel |
 
 COOP has no tool for starting sessions or crew agents, by design: TARS spawns, and BRAND spawns only fix chips for its own incidents.
 

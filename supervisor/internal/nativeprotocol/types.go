@@ -174,6 +174,7 @@ type SendRequest struct {
 
 // SendReceipt reports admission only, never completion of an assistant turn.
 type SendReceipt struct {
+	InputID           string
 	Accepted          bool
 	SessionID         string
 	StateRevision     uint64

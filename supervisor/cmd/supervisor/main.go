@@ -117,7 +117,8 @@ func runCore(stateRoot string, config setup.Config, showTray bool) error {
 	defer stop()
 	service := core.NewService(nil)
 	defer closeCoreService(service)
-	if _, _, _, err := registerWorkspaces(service, stateRoot, config); err != nil {
+	state, manager, engine, err := registerWorkspaces(service, stateRoot, config)
+	if err != nil {
 		return err
 	}
 	service.SetLifecycle(config.Lifecycle.Enabled, probeInterval(config))
@@ -125,7 +126,8 @@ func runCore(stateRoot string, config setup.Config, showTray bool) error {
 	if err != nil {
 		return err
 	}
-	return superviseCore(ctx, stop, service, server, stateRoot, showTray, runTray)
+	desktop := &desktopController{service: service, state: state, manager: manager, engine: engine, config: config}
+	return superviseCore(ctx, stop, service, server, stateRoot, showTray, desktop.runTray)
 }
 
 func closeCoreService(service *core.Service) {

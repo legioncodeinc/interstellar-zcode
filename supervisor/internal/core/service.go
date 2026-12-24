@@ -379,3 +379,21 @@ func strictParams(data []byte, value any) error {
 	decoder.DisallowUnknownFields()
 	return decoder.Decode(value)
 }
+
+// CheckCrewReply is local to the desktop controller. It has no IPC or MCP
+// method. The caller already checked the signed recipient's delivery receipt.
+func (s *Service) CheckCrewReply(ctx context.Context, key, session, input, expected string) error {
+	s.mu.RLock()
+	slot := s.workspaces[key]
+	s.mu.RUnlock()
+	if slot == nil {
+		return api.Reject("workspaceUnknown")
+	}
+	host, ok := slot.backend.(interface {
+		CheckCrewReply(context.Context, string, string, string) error
+	})
+	if !ok {
+		return api.Reject("unsupportedCapability")
+	}
+	return host.CheckCrewReply(ctx, session, input, expected)
+}

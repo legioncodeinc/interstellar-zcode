@@ -10,7 +10,7 @@ Session tools exist in the Claude Code desktop app and are deferred there; load 
 |---|---|---|
 | Find sessions | `mcp__ccd_session_mgmt__list_sessions` | Match against `crew/roster.md`; the roster is the source for who holds which role |
 | Read what a session did | `mcp__ccd_session_mgmt__list_events` | The source of truth for progress |
-| Message a session | `mcp__crew-router__route` | One batched message per target per event; urgent STOP and corrections use `kind: "interruption"` |
+| Message a session | `interstellar-supervisor` | One batched message per target per event; urgent STOP and corrections use `kind: "interruption"` |
 | Pause or terminate | `mcp__ccd_session_mgmt__stop_session` | Leaves the session idle, not closed. Only after the preservation steps |
 | Archive a session | `mcp__ccd_session_mgmt__archive_session` | Never. Owner-gated |
 | Read heartbeats, git state, write evidence | `Read`, `Grep`, `Glob`, `Bash` | `Bash` for read-only `git` in agents' worktrees and for writing into `crew/handoffs/` |

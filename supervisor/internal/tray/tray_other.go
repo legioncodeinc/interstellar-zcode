@@ -12,3 +12,5 @@ func ShowDetails(string, string) {}
 func Run(<-chan Snapshot, Actions) error {
 	return errors.New("tray: native presentation requires macOS")
 }
+
+func Choose(title, details, button string, choices []string) int { return -1 }

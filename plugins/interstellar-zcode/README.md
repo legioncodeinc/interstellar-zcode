@@ -80,9 +80,11 @@ Start a new task after installing (old tasks keep the earlier capability list) a
 
 To update later: edit the source, bump the version in `.zcode-plugin/plugin.json` and in `.claude-plugin/marketplace.json` at the repository root, then in the marketplace page open **Marketplace Sources**, refresh `interstellar-zcode`, and click **Update** on the plugin.
 
-## The crew-router relay
+## Interstellar Supervisor on macOS
 
-The relay is not registered by this plugin. It runs from `.zcode/crew-router` in this repo. To register it, once per machine, run `node .zcode/crew-router/config/apply.mjs --config ~/.zcode/cli/config.json` from the repo root; it derives every path from the checkout and the current user, so nothing machine-specific is committed. If that config already routes roles through a roster or a beacon registry, the applier stops and names the flag to keep or drop it. See `.zcode/crew-router/README.md` for the options.
+Create a task in a trusted ZCode project. Use the Supervisor menu bar icon to select **Bind Workspace…**, choose the project and model, and confirm one verification turn. Under **Workspaces** choose the project and **Start Crew…**. This starts a TARS and COOP pair. Each role has its own identity and a dedicated task. The role hook supplies the signed message client only to an enrolled task.
+
+**Test Crew…** requests two model replies and checks both signed routes and mailboxes. **Check connections** performs recovery without a model prompt. A global MCP connection alone grants no crew authority.
 
 ## What has been checked
 

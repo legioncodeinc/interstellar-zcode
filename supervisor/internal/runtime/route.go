@@ -79,6 +79,9 @@ func (b *Backend) route(ctx context.Context, authenticated auth.AuthenticatedCon
 		b.failAfterSend(actor, recipient, current, api.Reject(nativeprotocol.CodeReconcileRequired))
 		return nil, err
 	}
+	if sendReceipt.NativeOperationID == "" && sendReceipt.InputID != "" {
+		sendReceipt.NativeOperationID = "input:" + sendReceipt.InputID
+	}
 	acknowledged := b.now().UTC().Format(time.RFC3339Nano)
 	current, err = b.transition(actor, workspace.TransitionRequest{
 		MessageID: current.MessageID, From: workspace.Sending, To: workspace.Delivered,
@@ -144,7 +147,12 @@ func (b *Backend) sendToHost(ctx context.Context, actor WorkspaceActor, claim wo
 	if err != nil {
 		return nativeprotocol.SendReceipt{}, err
 	}
+	inputID, err := nativeprotocol.NewInputID()
+	if err != nil {
+		return nativeprotocol.SendReceipt{}, err
+	}
 	return host.Send(ctx, nativeprotocol.SendRequest{
+		InputID: inputID, RequireNextStateRevision: true,
 		SessionID: claim.SessionID, Content: text, ToolDenylist: []string{},
 		ModelSelection: b.model, ProviderRefreshReason: "supervisorRoute",
 	})

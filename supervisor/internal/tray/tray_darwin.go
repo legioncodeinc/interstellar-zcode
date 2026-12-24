@@ -64,6 +64,8 @@ func (m *nativeMenu) ready() {
 	m.lastError = disabledItem("Last error: none")
 	systray.AddSeparator()
 
+	bind := systray.AddMenuItem("Bind Workspace…", "Verify a ZCode project and model")
+	go m.dispatch(bind.ClickedCh, m.actions.BindWorkspace)
 	m.workspaces = systray.AddMenuItem("Workspaces", "Bounded workspace metadata and status actions")
 	m.omitted = m.workspaces.AddSubMenuItem("", "Workspaces beyond the bounded display limit")
 	m.omitted.Disable()
@@ -165,6 +167,18 @@ func (m *nativeMenu) applyWorkspace(w WorkspacePresentation) {
 		}
 		m.workspaceMenus[w.Key] = workspace
 		key := w.Key
+		start := root.AddSubMenuItem("Start Crew…", "Start TARS and COOP in this workspace")
+		go m.dispatch(start.ClickedCh, func() {
+			if m.actions.StartCrew != nil {
+				m.actions.StartCrew(key)
+			}
+		})
+		test := root.AddSubMenuItem("Test Crew…", "Verify both signed routes with two model replies")
+		go m.dispatch(test.ClickedCh, func() {
+			if m.actions.TestCrew != nil {
+				m.actions.TestCrew(key)
+			}
+		})
 		go m.dispatch(open.ClickedCh, func() {
 			if m.actions.ShowWorkspace != nil {
 				m.actions.ShowWorkspace(key)

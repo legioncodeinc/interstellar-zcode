@@ -38,16 +38,17 @@ func (c *Connection) Capabilities(ctx context.Context) (Capabilities, error) {
 }
 
 type wireSession struct {
-	SessionID       string `json:"sessionId"`
-	Status          string `json:"status"`
-	Title           string `json:"title"`
-	CreatedAt       int64  `json:"createdAt"`
-	UpdatedAt       int64  `json:"updatedAt"`
-	Mode            string `json:"mode"`
-	SessionKind     string `json:"sessionKind"`
-	TraceID         string `json:"traceId"`
-	TitleSource     string `json:"titleSource"`
-	ParentSessionID string `json:"parentSessionId"`
+	Model           *ModelSelection `json:"model,omitempty"`
+	SessionID       string          `json:"sessionId"`
+	Status          string          `json:"status"`
+	Title           string          `json:"title"`
+	CreatedAt       int64           `json:"createdAt"`
+	UpdatedAt       int64           `json:"updatedAt"`
+	Mode            string          `json:"mode"`
+	SessionKind     string          `json:"sessionKind"`
+	TraceID         string          `json:"traceId"`
+	TitleSource     string          `json:"titleSource"`
+	ParentSessionID string          `json:"parentSessionId"`
 	Workspace       struct {
 		WorkspacePath string `json:"workspacePath"`
 		WorkspaceKey  string `json:"workspaceKey"`
@@ -506,7 +507,11 @@ func (c *Connection) Send(ctx context.Context, request SendRequest) (SendReceipt
 	if acknowledgement.OperationID != "" && !validateIdentifier(acknowledgement.OperationID, 256) {
 		return SendReceipt{}, &Error{Code: CodeReconcileRequired, cause: errorf(CodeInvalidResponse, "invalid native operation identity")}
 	}
-	return SendReceipt{Accepted: true, SessionID: acknowledgement.SessionID, StateRevision: acknowledgement.StateRevision, NativeOperationID: acknowledgement.OperationID}, nil
+	receipt := SendReceipt{Accepted: true, SessionID: acknowledgement.SessionID, StateRevision: acknowledgement.StateRevision, NativeOperationID: acknowledgement.OperationID}
+	if request.RequireNextStateRevision {
+		receipt.InputID = request.InputID
+	}
+	return receipt, nil
 }
 
 type wireMessageInfo struct {

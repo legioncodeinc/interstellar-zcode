@@ -9,6 +9,9 @@ import (
 // Implementations should enqueue work and return promptly rather than blocking
 // a menu event. CheckConnections must not send a prompt or create a model turn.
 type Actions struct {
+	BindWorkspace    func()
+	StartCrew        func(string)
+	TestCrew         func(string)
 	ShowSummary      func()
 	ShowWorkspace    func(workspaceKey string)
 	ShowMailbox      func()
@@ -80,6 +83,10 @@ func Present(snapshot Snapshot) Presentation {
 	}
 	p.Workspaces = make([]WorkspacePresentation, 0, shown)
 	for _, w := range s.Workspaces[:shown] {
+		delivery := "Last delivery: " + displayCode(w.LastDeliveryResult)
+		if w.Delivered > 0 {
+			delivery = fmt.Sprintf("Delivered: %d", w.Delivered)
+		}
 		p.Workspaces = append(p.Workspaces, WorkspacePresentation{
 			Key:           w.Key,
 			Title:         w.Label + ": " + displayState(w.State),
@@ -93,7 +100,7 @@ func Present(snapshot Snapshot) Presentation {
 				w.DeadLetters,
 			),
 			OldestPending: "Oldest pending: " + displayAge(w.OldestPending),
-			LastDelivery:  "Last delivery: " + displayCode(w.LastDeliveryResult),
+			LastDelivery:  delivery,
 			LastError:     "Last error: " + displayCode(w.LastErrorCode),
 		})
 	}
