@@ -43,6 +43,13 @@ type Service struct {
 	lifecycleEnabled bool
 	probeInterval    time.Duration
 	paused           atomic.Bool
+
+	lifecycleCtx    context.Context
+	lifecycleCancel context.CancelFunc
+	probeMu         sync.Mutex
+	probeRunning    bool
+	probeDone       chan struct{}
+	probeCancel     context.CancelFunc
 }
 
 type workspaceSlot struct {
@@ -57,12 +64,15 @@ func NewService(handshake HandshakeHandler) *Service {
 	if generation == 0 {
 		generation = 1
 	}
+	lifecycleCtx, lifecycleCancel := context.WithCancel(context.Background())
 	return &Service{
-		generation:    generation,
-		instanceStart: time.Now().UTC(),
-		handshake:     handshake,
-		workspaces:    make(map[string]*workspaceSlot),
-		probeInterval: 30 * time.Second,
+		generation:      generation,
+		instanceStart:   time.Now().UTC(),
+		handshake:       handshake,
+		workspaces:      make(map[string]*workspaceSlot),
+		probeInterval:   30 * time.Second,
+		lifecycleCtx:    lifecycleCtx,
+		lifecycleCancel: lifecycleCancel,
 	}
 }
 
@@ -84,8 +94,24 @@ func (s *Service) LifecycleEnabled() bool {
 	defer s.schedulerMu.RUnlock()
 	return s.lifecycleEnabled && !s.paused.Load()
 }
-func (s *Service) SetPaused(paused bool) { s.paused.Store(paused) }
-func (s *Service) Paused() bool          { return s.paused.Load() }
+func (s *Service) SetPaused(paused bool) {
+	s.paused.Store(paused)
+	if paused {
+		s.probeMu.Lock()
+		cancel := s.probeCancel
+		s.probeMu.Unlock()
+		if cancel != nil {
+			cancel()
+		}
+	}
+}
+func (s *Service) Paused() bool { return s.paused.Load() }
+
+func (s *Service) isClosed() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.closed
+}
 
 func (s *Service) Register(key string, backend Backend) error {
 	if key == "" || backend == nil {
@@ -132,7 +158,19 @@ func (s *Service) Handle(ctx context.Context, req api.Request) (json.RawMessage,
 		s.SetPaused(params.Paused)
 		return api.JSON(map[string]any{"ok": true, "paused": params.Paused})
 	case "operator_check":
-		go s.probeAll(context.Background())
+		if s.Paused() {
+			return nil, api.Reject("lifecyclePaused")
+		}
+		if s.isClosed() {
+			return nil, api.Reject("supervisorUnavailable")
+		}
+		probeCtx, started := s.beginProbe(s.lifecycleCtx)
+		if started {
+			go func() {
+				defer s.finishProbe()
+				s.runProbe(probeCtx)
+			}()
+		}
 		return api.JSON(map[string]any{"ok": true})
 	case "operator_revoke":
 		var params struct {
@@ -234,7 +272,48 @@ func (s *Service) RunScheduler(ctx context.Context) {
 	}
 }
 
+func (s *Service) beginProbe(parent context.Context) (context.Context, bool) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	s.probeMu.Lock()
+	defer s.probeMu.Unlock()
+	if s.probeRunning || s.Paused() || s.isClosed() || parent.Err() != nil {
+		return nil, false
+	}
+	probeCtx, cancel := context.WithCancel(s.lifecycleCtx)
+	stopParent := context.AfterFunc(parent, cancel)
+	s.probeRunning = true
+	s.probeDone = make(chan struct{})
+	s.probeCancel = func() {
+		stopParent()
+		cancel()
+	}
+	return probeCtx, true
+}
+
+func (s *Service) finishProbe() {
+	s.probeMu.Lock()
+	cancel := s.probeCancel
+	s.probeCancel = nil
+	s.probeRunning = false
+	close(s.probeDone)
+	s.probeMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
 func (s *Service) probeAll(ctx context.Context) {
+	probeCtx, started := s.beginProbe(ctx)
+	if !started {
+		return
+	}
+	defer s.finishProbe()
+	s.runProbe(probeCtx)
+}
+
+func (s *Service) runProbe(ctx context.Context) {
 	s.mu.RLock()
 	backends := make([]Backend, 0, len(s.workspaces))
 	for _, slot := range s.workspaces {
@@ -243,20 +322,24 @@ func (s *Service) probeAll(ctx context.Context) {
 	s.mu.RUnlock()
 	sem := make(chan struct{}, 10)
 	var wg sync.WaitGroup
+	defer wg.Wait()
 	for _, backend := range backends {
 		probe, ok := backend.(LifecycleBackend)
 		if !ok {
 			continue
 		}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
 		wg.Add(1)
-		sem <- struct{}{}
 		go func(probe LifecycleBackend) {
 			defer wg.Done()
 			defer func() { <-sem }()
 			probe.Probe(ctx)
 		}(probe)
 	}
-	wg.Wait()
 }
 
 func (s *Service) Close(ctx context.Context) error {
@@ -271,6 +354,17 @@ func (s *Service) Close(ctx context.Context) error {
 		backends = append(backends, slot.backend)
 	}
 	s.mu.Unlock()
+	s.lifecycleCancel()
+	s.probeMu.Lock()
+	probeRunning := s.probeRunning
+	probeDone := s.probeDone
+	s.probeMu.Unlock()
+	if probeRunning {
+		select {
+		case <-probeDone:
+		case <-ctx.Done():
+		}
+	}
 	for _, backend := range backends {
 		_ = backend.Close(ctx)
 	}

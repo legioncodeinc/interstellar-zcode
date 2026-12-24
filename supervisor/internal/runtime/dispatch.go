@@ -211,7 +211,7 @@ func (b *Backend) claim(ctx context.Context, authenticated auth.AuthenticatedCon
 		}
 	}
 	owned, _ := b.auth.Principal(authenticated.PrincipalID)
-	if owned.State != auth.PrincipalOwned {
+	if owned.State != auth.PrincipalOwned && owned.State != auth.PrincipalReady {
 		return nil, api.Reject("principalProofRejected")
 	}
 	return api.JSON(confirmed)

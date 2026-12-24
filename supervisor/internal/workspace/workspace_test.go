@@ -352,6 +352,29 @@ func TestDeliveredRetentionRequiresExactExportReceipt(t *testing.T) {
 	}
 }
 
+func TestNormallyDeliveredRetentionDoesNotRequireReconciliation(t *testing.T) {
+	fixture := newFixture(t, Limits{})
+	routed := routeFixture(t, fixture.a, "COOP", "delivered-unreconciled", "normally delivered")
+	ready := transition(t, fixture.a, routed.Message, Pending, ReadyToSend)
+	sending := transition(t, fixture.a, Metadata(ready), ReadyToSend, Sending)
+	delivered, err := fixture.a.Transition(TransitionRequest{
+		MessageID: sending.MessageID, From: Sending, To: Delivered, ExpectedSequence: sending.Sequence,
+		Recipient: recipientFor(fixture.a, "COOP"),
+		Receipt:   &DeliveryReceipt{Confirmed: true, AcknowledgedAt: fixture.now.Format(time.RFC3339Nano)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if delivered.Receipt == nil || delivered.Receipt.Reconciled {
+		t.Fatalf("normal delivery unexpectedly reconciled: %+v", delivered.Receipt)
+	}
+	data, _ := json.Marshal(delivered)
+	digest := sha256.Sum256(data)
+	if err := fixture.a.ExportAndClear(ExportReceipt{MessageID: delivered.MessageID, ArchiveApproved: true, SourceSHA256: hex.EncodeToString(digest[:])}); err != nil {
+		t.Fatalf("normal delivered export and clear: %v", err)
+	}
+}
+
 func transitionToDelivered(t *testing.T, actor *Actor, metadata MessageMetadata) Message {
 	t.Helper()
 	ready := transition(t, actor, metadata, Pending, ReadyToSend)

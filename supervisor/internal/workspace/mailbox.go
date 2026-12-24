@@ -554,7 +554,7 @@ func (actor *Actor) ExportAndClear(receipt ExportReceipt) error {
 		return ErrInvalidInput
 	}
 	if message.State == Delivered {
-		if message.Receipt == nil || !message.Receipt.Confirmed || !message.Receipt.Reconciled {
+		if message.Receipt == nil || !message.Receipt.Confirmed {
 			return ErrRetentionFull
 		}
 	} else if message.State == DeadLetter {

@@ -401,10 +401,8 @@ func RunMigration(options MigrationOptions) (MigrationResult, error) {
 		if options.Source == "" || options.Destination == "" {
 			return MigrationResult{}, api.Reject("invalidArguments")
 		}
-		if len(sourceManifest.Entries) > 0 {
-			if err := approvedBodyDestination(options.Destination, options.ApprovedRoots); err != nil {
-				return MigrationResult{}, err
-			}
+		if err := approvedBodyDestination(options.Destination, options.ApprovedRoots); err != nil {
+			return MigrationResult{}, err
 		}
 		if err := newDestination(options.Destination, options.Source); err != nil {
 			return MigrationResult{}, err
@@ -439,10 +437,8 @@ func RunMigration(options MigrationOptions) (MigrationResult, error) {
 	if options.Destination == "" {
 		return MigrationResult{}, api.Reject("invalidArguments")
 	}
-	if len(archiveManifest.Entries) > 0 {
-		if err := approvedBodyDestination(options.Destination, options.ApprovedRoots); err != nil {
-			return MigrationResult{}, err
-		}
+	if err := approvedBodyDestination(options.Destination, options.ApprovedRoots); err != nil {
+		return MigrationResult{}, err
 	}
 	if err := newDestination(options.Destination, options.Source); err != nil {
 		return MigrationResult{}, err

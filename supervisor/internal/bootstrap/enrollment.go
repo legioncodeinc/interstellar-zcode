@@ -44,6 +44,10 @@ func RegistrationPath(workspaceKey, principalID string) string {
 }
 
 func Generate(state *store.Store, clientRoot string, binding workspace.Binding, sessionID string, role auth.Role, generation uint64) (GenerateResult, error) {
+	return generate(state, clientRoot, binding, sessionID, role, generation, state.WriteJSON)
+}
+
+func generate(state *store.Store, clientRoot string, binding workspace.Binding, sessionID string, role auth.Role, generation uint64, writeJSON func(string, any) error) (GenerateResult, error) {
 	if state == nil || !binding.InteractiveCompatible || !binding.Enabled {
 		return GenerateResult{}, api.Reject("workspaceVerificationRequired")
 	}
@@ -82,7 +86,9 @@ func Generate(state *store.Store, clientRoot string, binding workspace.Binding, 
 	if err := writeNewPrivateFile(privatePath, append(data, '\n')); err != nil {
 		return GenerateResult{}, err
 	}
-	if err := state.WriteJSON(RegistrationPath(identity.WorkspaceKey, principalID), registration); err != nil {
+	if err := writeJSON(RegistrationPath(identity.WorkspaceKey, principalID), registration); err != nil {
+		_ = os.Remove(privatePath)
+		_ = os.Remove(filepath.Dir(privatePath))
 		return GenerateResult{}, api.Reject("storageRejected")
 	}
 	return GenerateResult{PrincipalID: principalID, IdentityFile: privatePath, Registration: registration}, nil
@@ -173,15 +179,22 @@ func Restore(state *store.Store, engine *auth.Engine) error {
 			if err != nil {
 				return err
 			}
-			if registration.State == auth.PrincipalRevoked {
+			completedProof := false
+			switch registration.State {
+			case auth.PrincipalRevoked:
 				continue
+			case auth.PrincipalPendingVerification, auth.PrincipalPendingProof:
+			case auth.PrincipalStarting, auth.PrincipalOwned, auth.PrincipalReady:
+				completedProof = true
+			default:
+				return api.Reject("principalProofRejected")
 			}
 			key, _ := base64.RawURLEncoding.DecodeString(registration.PublicKey)
 			principal, err := engine.RegisterPrincipal(auth.Principal{WorkspaceKey: registration.WorkspaceKey, SessionID: registration.SessionID, Role: registration.Role, PrincipalGeneration: registration.PrincipalGeneration, KeyID: registration.KeyID, PublicKey: key})
 			if err != nil {
 				return api.Reject("principalProofRejected")
 			}
-			if registration.State != auth.PrincipalPendingVerification {
+			if completedProof {
 				if _, err := engine.ConfirmPrincipal(principal.ID, registration.PrincipalGeneration); err != nil {
 					return api.Reject("principalProofRejected")
 				}

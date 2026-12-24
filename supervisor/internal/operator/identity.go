@@ -112,7 +112,7 @@ func registrationForProof(state *store.Store, proof auth.ConnectionProof) (boots
 		encoded, _ := json.Marshal(registration)
 		validated, err := bootstrap.ReadRegistration(state, encoded)
 		if err != nil {
-			return bootstrap.Registration{}, api.Reject("principalProofRejected")
+			continue
 		}
 		if validated.KeyID == proof.KeyID && validated.WorkspaceKey == proof.WorkspaceKey && validated.SessionID == proof.SessionID && validated.Role == proof.Role && validated.PrincipalGeneration == proof.PrincipalGeneration {
 			return validated, nil
@@ -262,6 +262,9 @@ func Revoke(options IdentityOptions) (IdentityResult, error) {
 	if !options.Apply {
 		return result, nil
 	}
+	if options.LiveRevoke == nil {
+		return result, api.Reject("principalRevocationFailed")
+	}
 	revocation := auth.Revocation{PrincipalID: registration.PrincipalID, Identity: auth.Identity{WorkspaceKey: registration.WorkspaceKey, SessionID: registration.SessionID, Role: registration.Role, PrincipalGeneration: registration.PrincipalGeneration, KeyID: registration.KeyID}, Generation: options.Generation, RevokedAt: result.CreatedAt, Evidence: "principalRevoked"}
 	if err := state.WriteJSON("projects/"+registration.WorkspaceKey+"/principals/"+registration.PrincipalID+"/revocation.json", revocation); err != nil {
 		return result, api.Reject("storageRejected")
@@ -269,9 +272,6 @@ func Revoke(options IdentityOptions) (IdentityResult, error) {
 	registration.State, registration.EvidenceCode = auth.PrincipalRevoked, "principalRevoked"
 	if err := state.WriteJSON(bootstrap.RegistrationPath(registration.WorkspaceKey, registration.PrincipalID), registration); err != nil {
 		return result, api.Reject("storageRejected")
-	}
-	if options.LiveRevoke == nil {
-		return result, api.Reject("principalRevocationFailed")
 	}
 	if err := options.LiveRevoke(registration.PrincipalID, options.Generation); err != nil {
 		return result, api.Reject("principalRevocationFailed")

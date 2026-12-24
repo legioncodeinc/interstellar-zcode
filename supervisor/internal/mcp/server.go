@@ -69,10 +69,10 @@ func (s *Server) Serve(ctx context.Context) error {
 	reader := bufio.NewReaderSize(s.in, 64*1024)
 	for {
 		line, err := readLine(reader)
-		if errors.Is(err, io.EOF) {
+		if errors.Is(err, io.EOF) && len(bytes.TrimSpace(line)) == 0 {
 			return nil
 		}
-		if err != nil {
+		if err != nil && !errors.Is(err, io.EOF) {
 			return err
 		}
 		if len(bytes.TrimSpace(line)) == 0 {
@@ -106,11 +106,18 @@ func (s *Server) Serve(ctx context.Context) error {
 }
 
 func readLine(reader *bufio.Reader) ([]byte, error) {
-	line, err := reader.ReadBytes('\n')
-	if len(line) > maxLineBytes {
-		return nil, api.Reject("requestTooLarge")
+	var line []byte
+	for {
+		chunk, err := reader.ReadSlice('\n')
+		if len(line)+len(chunk) > maxLineBytes {
+			return nil, api.Reject("requestTooLarge")
+		}
+		line = append(line, chunk...)
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		return line, err
 	}
-	return line, err
 }
 
 func (s *Server) handleNotification(ctx context.Context, req wireRequest) {

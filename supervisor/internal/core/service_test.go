@@ -11,13 +11,25 @@ import (
 )
 
 type testBackend struct {
-	mu      sync.Mutex
-	methods []string
-	delay   time.Duration
-	probes  int
+	mu              sync.Mutex
+	methods         []string
+	delay           time.Duration
+	probes          int
+	dispatchStarted chan struct{}
+	releaseDispatch chan struct{}
 }
 
 func (b *testBackend) Dispatch(ctx context.Context, req api.Request) (json.RawMessage, error) {
+	if b.dispatchStarted != nil {
+		close(b.dispatchStarted)
+	}
+	if b.releaseDispatch != nil {
+		select {
+		case <-b.releaseDispatch:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	if b.delay > 0 {
 		select {
 		case <-time.After(b.delay):
@@ -70,26 +82,31 @@ func TestWorkspaceIsolationAndIndependentScheduling(t *testing.T) {
 
 func TestWorkspaceFailuresDoNotShareLocks(t *testing.T) {
 	service := NewService(nil)
-	a := &testBackend{}
+	a := &testBackend{dispatchStarted: make(chan struct{}), releaseDispatch: make(chan struct{})}
 	b := &testBackend{}
 	_ = service.Register("ws1_aaaaaaaaaaaaaaaaaaaa", a)
 	_ = service.Register("ws1_bbbbbbbbbbbbbbbbbbbb", b)
-	a.mu.Lock()
-	started := make(chan struct{})
-	finished := make(chan error, 1)
+	aFinished := make(chan error, 1)
 	go func() {
-		close(started)
-		_, err := service.Handle(context.Background(), api.Request{Method: "route", WorkspaceKey: "ws1_bbbbbbbbbbbbbbbbbbbb"})
-		finished <- err
+		_, err := service.Handle(context.Background(), api.Request{Method: "route", WorkspaceKey: "ws1_aaaaaaaaaaaaaaaaaaaa"})
+		aFinished <- err
 	}()
-	<-started
+	<-a.dispatchStarted
+	bFinished := make(chan error, 1)
+	go func() {
+		_, err := service.Handle(context.Background(), api.Request{Method: "route", WorkspaceKey: "ws1_bbbbbbbbbbbbbbbbbbbb"})
+		bFinished <- err
+	}()
 	select {
-	case err := <-finished:
+	case err := <-bFinished:
 		if err != nil {
 			t.Fatal(err)
 		}
 	case <-time.After(50 * time.Millisecond):
 		t.Fatal("workspace B blocked on workspace A")
 	}
-	a.mu.Unlock()
+	close(a.releaseDispatch)
+	if err := <-aFinished; err != nil {
+		t.Fatal(err)
+	}
 }

@@ -77,3 +77,57 @@ func TestMailboxExportRejectsUnapprovedPrivateBodyDestinationBeforeCreation(t *t
 		t.Fatalf("unapproved export destination exists: %v", statErr)
 	}
 }
+
+func TestEmptyMigrationDestinationsRequireApprovedRoots(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(root, "legacy")
+	approved := filepath.Join(root, "approved")
+	for _, path := range []string{source, approved} {
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive := filepath.Join(approved, "archive")
+	stateRoot := filepath.Join(root, "state")
+	if _, err := RunMigration(MigrationOptions{Mode: "archive", Source: source, Destination: archive, ApprovedRoots: []string{approved}, Apply: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RunMigration(MigrationOptions{Mode: "shadow", Source: source, Archive: archive, StateRoot: stateRoot, ApprovedRoots: []string{approved}, Apply: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"archive", "cutover", "rollback"} {
+		t.Run(mode, func(t *testing.T) {
+			destination := filepath.Join(root, "unapproved-"+mode)
+			_, err := RunMigration(MigrationOptions{Mode: mode, Source: source, Archive: archive, Destination: destination, StateRoot: stateRoot, ApprovedRoots: []string{approved}, Apply: true})
+			if api.ErrorCode(err) != "destinationNotApproved" {
+				t.Fatalf("%s destination error = %v", mode, err)
+			}
+			if _, statErr := os.Stat(destination); !errors.Is(statErr, os.ErrNotExist) {
+				t.Fatalf("rejected %s destination exists: %v", mode, statErr)
+			}
+		})
+	}
+}
+
+func TestEmptyMailboxExportRequiresApprovedDestination(t *testing.T) {
+	root := t.TempDir()
+	stateRoot := filepath.Join(root, "state")
+	if _, err := store.Open(stateRoot); err != nil {
+		t.Fatal(err)
+	}
+	approved := filepath.Join(root, "approved")
+	if err := os.Mkdir(approved, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(root, "export")
+	_, _, err := Export(ExportOptions{StateRoot: stateRoot, WorkspaceKey: "ws1_0123456789abcdef0123", States: []workspace.MessageState{workspace.Delivered}, Destination: destination, ApprovedRoots: []string{approved}, MaxBytes: 1 << 20, Apply: true})
+	if api.ErrorCode(err) != "destinationNotApproved" {
+		t.Fatalf("empty export destination error = %v", err)
+	}
+	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unapproved empty export destination exists: %v", err)
+	}
+}

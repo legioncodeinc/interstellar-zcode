@@ -177,6 +177,10 @@ func externalBoundaries() []Check {
 }
 
 func verifyOfflineLifecycle(ctx context.Context, app string, release Release, architectures []string) ([]Check, error) {
+	app, err := filepath.Abs(app)
+	if err != nil {
+		return nil, fmt.Errorf("packaging: resolve artifact path: %w", err)
+	}
 	hostSupported := false
 	for _, architecture := range architectures {
 		if architecture == runtime.GOARCH {

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -92,5 +93,32 @@ func TestMalformedAndUnknownMethods(t *testing.T) {
 	}
 	if !strings.Contains(output.String(), `"code":-32700`) || !strings.Contains(output.String(), `"code":-32601`) {
 		t.Fatalf("missing protocol errors: %s", output.String())
+	}
+}
+
+func TestReadLineRejectsOversizedNoNewlineStream(t *testing.T) {
+	reader := bufio.NewReaderSize(strings.NewReader(strings.Repeat("x", maxLineBytes+1)), 64*1024)
+	line, err := readLine(reader)
+	if api.ErrorCode(err) != "requestTooLarge" {
+		t.Fatalf("oversized line error = %v", err)
+	}
+	if line != nil {
+		t.Fatalf("oversized line returned %d bytes", len(line))
+	}
+}
+
+func TestServeHandlesFinalJSONWithoutNewline(t *testing.T) {
+	input := strings.NewReader(`{"jsonrpc":"2.0","method":"ping","id":1}`)
+	var output bytes.Buffer
+	server := New(nil, "", input, &output)
+	if err := server.Serve(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var response wireResponse
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatalf("response = %q: %v", output.String(), err)
+	}
+	if response.Error != nil || string(response.ID) != "1" || response.Result == nil {
+		t.Fatalf("unexpected ping response: %s", output.String())
 	}
 }

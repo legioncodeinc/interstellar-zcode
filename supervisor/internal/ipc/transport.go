@@ -115,7 +115,12 @@ func Listen(root string, generation uint64, pid int, handler api.Handler) (*Serv
 		s.Close()
 		return nil, api.Reject("storageRejected")
 	}
-	if err := writePrivate(filepath.Join(control, "instance.json"), s.instance); err != nil {
+	instancePath := filepath.Join(control, "instance.json")
+	if err := os.Remove(instancePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		s.Close()
+		return nil, api.Reject("storageRejected")
+	}
+	if err := writePrivate(instancePath, s.instance); err != nil {
 		s.Close()
 		return nil, err
 	}

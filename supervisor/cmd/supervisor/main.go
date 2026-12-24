@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -104,10 +105,18 @@ func run(args []string) error {
 	}
 }
 
+type coreServer interface {
+	Serve(context.Context) error
+	Close() error
+}
+
+type trayRunner func(context.Context, *core.Service, string, func()) error
+
 func runCore(stateRoot string, config setup.Config, showTray bool) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	service := core.NewService(nil)
+	defer closeCoreService(service)
 	if _, _, _, err := registerWorkspaces(service, stateRoot, config); err != nil {
 		return err
 	}
@@ -116,36 +125,39 @@ func runCore(stateRoot string, config setup.Config, showTray bool) error {
 	if err != nil {
 		return err
 	}
+	return superviseCore(ctx, stop, service, server, stateRoot, showTray, runTray)
+}
+
+func closeCoreService(service *core.Service) {
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = service.Close(shutdownCtx)
+}
+
+func superviseCore(ctx context.Context, stop context.CancelFunc, service *core.Service, server coreServer, stateRoot string, showTray bool, runTray trayRunner) error {
+	defer closeCoreService(service)
 	cancelShutdown := make(chan struct{})
-	var closeOnce bool
+	var closeOnce sync.Once
 	shutdown := func() {
-		if !closeOnce {
-			closeOnce = true
+		closeOnce.Do(func() {
 			close(cancelShutdown)
 			stop()
-		}
+		})
 	}
 	service.SetShutdown(shutdown)
 	go service.RunScheduler(ctx)
 	serveResult := make(chan error, 1)
 	go func() { serveResult <- server.Serve(ctx) }()
 	wait := func() error {
+		var err error
 		select {
 		case <-ctx.Done():
-			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			_ = service.Close(shutdownCtx)
-			_ = server.Close()
-			if !closeOnce {
-				closeOnce = true
-				close(cancelShutdown)
-			}
-		case err := <-serveResult:
-			_ = server.Close()
-			return err
+		case err = <-serveResult:
 		}
-		<-cancelShutdown
-		return nil
+		shutdown()
+		_ = server.Close()
+		closeCoreService(service)
+		return err
 	}
 	if showTray {
 		result := make(chan error, 1)

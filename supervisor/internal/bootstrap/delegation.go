@@ -243,7 +243,10 @@ func CheckDelegation(state *store.Store, request DelegationRequest) (bool, error
 	}
 	var existing Registration
 	if err := state.ReadJSON(RegistrationPath(registration.WorkspaceKey, registration.PrincipalID), &existing); err == nil {
-		if existing.State != auth.PrincipalPendingVerification || existing.WorkspaceKey != registration.WorkspaceKey || existing.SessionID != registration.SessionID || existing.Role != registration.Role || existing.PrincipalGeneration != registration.PrincipalGeneration || existing.KeyID != registration.KeyID || existing.PublicKey != registration.PublicKey {
+		if existing.State != auth.PrincipalPendingVerification && existing.State != auth.PrincipalPendingProof || existing.WorkspaceKey != registration.WorkspaceKey || existing.SessionID != registration.SessionID || existing.Role != registration.Role || existing.PrincipalGeneration != registration.PrincipalGeneration || existing.KeyID != registration.KeyID || existing.PublicKey != registration.PublicKey {
+			return false, api.Reject("delegationRejected")
+		}
+		if existing.State == auth.PrincipalPendingProof && !hasDelegationRuntimeAcceptance(state, request) {
 			return false, api.Reject("delegationRejected")
 		}
 		return false, nil
@@ -262,6 +265,9 @@ func SaveDelegation(state *store.Store, request DelegationRequest) (DelegationRe
 	if existing, found, err := readMatchingDelegation(state, request.WorkspaceKey, request.DelegationID, hash); err != nil {
 		return DelegationRecord{}, false, err
 	} else if found {
+		if err := writeMissingDelegationReceipt(state, existing); err != nil {
+			return DelegationRecord{}, false, err
+		}
 		return existing, true, nil
 	}
 	roster, err := readDelegationRoster(state, request.WorkspaceKey)
@@ -278,7 +284,7 @@ func SaveDelegation(state *store.Store, request DelegationRequest) (DelegationRe
 	registrationPath := RegistrationPath(registration.WorkspaceKey, registration.PrincipalID)
 	var existingRegistration Registration
 	if err := state.ReadJSON(registrationPath, &existingRegistration); err == nil {
-		if existingRegistration.State != auth.PrincipalPendingVerification || existingRegistration.WorkspaceKey != registration.WorkspaceKey || existingRegistration.SessionID != registration.SessionID || existingRegistration.Role != registration.Role || existingRegistration.PrincipalGeneration != registration.PrincipalGeneration || existingRegistration.KeyID != registration.KeyID || existingRegistration.PublicKey != registration.PublicKey {
+		if existingRegistration.State != auth.PrincipalPendingVerification && existingRegistration.State != auth.PrincipalPendingProof || existingRegistration.WorkspaceKey != registration.WorkspaceKey || existingRegistration.SessionID != registration.SessionID || existingRegistration.Role != registration.Role || existingRegistration.PrincipalGeneration != registration.PrincipalGeneration || existingRegistration.KeyID != registration.KeyID || existingRegistration.PublicKey != registration.PublicKey {
 			return DelegationRecord{}, false, api.Reject("delegationRejected")
 		}
 	} else if !store.IsNotFound(err) {
@@ -305,6 +311,24 @@ func SaveDelegation(state *store.Store, request DelegationRequest) (DelegationRe
 		return DelegationRecord{}, false, api.Reject("storageRejected")
 	}
 	return record, false, nil
+}
+
+func writeMissingDelegationReceipt(state *store.Store, record DelegationRecord) error {
+	path := delegationReceiptPath(record.WorkspaceKey, record.DelegationID)
+	var existing DelegationReceipt
+	if err := state.ReadJSON(path, &existing); err == nil {
+		return nil
+	} else if !store.IsNotFound(err) {
+		return api.Reject("storageRejected")
+	}
+	receipt := DelegationReceipt{
+		SchemaVersion: 1, DelegationID: record.DelegationID, WorkspaceKey: record.WorkspaceKey,
+		RequestHash: record.RequestHash, State: record.State, CreatedAt: record.CreatedAt,
+	}
+	if err := state.WriteJSON(path, receipt); err != nil {
+		return api.Reject("storageRejected")
+	}
+	return nil
 }
 
 func readMatchingDelegation(state *store.Store, workspaceKey, delegationID, hash string) (DelegationRecord, bool, error) {
@@ -462,7 +486,7 @@ func pendingDelegations(state *store.Store, workspaceKey string) ([]DelegationRe
 	}
 	records := make([]DelegationRecord, 0, len(entries))
 	for _, entry := range entries {
-		if entry.Directory || !strings.HasSuffix(entry.Name, ".json") || strings.HasSuffix(entry.Name, ".receipt.json") {
+		if entry.Directory || !strings.HasSuffix(entry.Name, ".json") || strings.HasSuffix(entry.Name, ".receipt.json") || strings.HasSuffix(entry.Name, ".accepted.json") {
 			continue
 		}
 		var record DelegationRecord

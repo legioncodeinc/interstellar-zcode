@@ -83,6 +83,9 @@ func RunDelegate(args []string) error {
 	if err := json.Unmarshal(resultJSON, &result); err != nil || result != bootstrap.PendingDelegationResult(request) {
 		return api.Reject("delegationRejected")
 	}
+	if err := bootstrap.RecordDelegationRuntimeAcceptance(state, request); err != nil {
+		return api.Reject("delegationRejected")
+	}
 	if _, _, err := bootstrap.SaveDelegation(state, request); err != nil {
 		return err
 	}

@@ -659,6 +659,27 @@ func TestLifecycleProbeHasNoSendsAndConfirmsReadyWithModelUseEvidence(t *testing
 	}
 }
 
+func TestRouteTargetRequiresEverySuppliedSelector(t *testing.T) {
+	fixture := newRuntimeFixture(t)
+	backend := fixture.backends["a"]
+	roster := backend.actor.Roster()
+	binding := backend.actor.Binding()
+	for name, params := range map[string]routeParams{
+		"session belongs to another role": {TargetRole: "COOP", TargetSessionID: "sess_tars"},
+		"role belongs to another session": {TargetRole: "TARS", TargetSessionID: "sess_coop"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := backend.verifiedRouteTarget(roster, binding, params); api.ErrorCode(err) != "targetUnknown" {
+				t.Fatalf("mismatched selector error = %v", err)
+			}
+		})
+	}
+	claim, err := backend.verifiedRouteTarget(roster, binding, routeParams{TargetRole: "COOP", TargetSessionID: "sess_coop"})
+	if err != nil || claim.Role != "COOP" || claim.SessionID != "sess_coop" {
+		t.Fatalf("matching selector claim = %+v, %v", claim, err)
+	}
+}
+
 func TestProofRequiredAndModelResolverNeverSubstitutes(t *testing.T) {
 	fixture := newRuntimeFixture(t)
 	backend := fixture.backends["a"]

@@ -245,11 +245,16 @@ func Retry(options RetryOptions) (OperationResult, error) {
 	if err := decodeStrictFile(options.AfterReceipt, 65536, &receipt); err != nil || !validResolution(receipt) {
 		return OperationResult{}, api.Reject("retryRejected")
 	}
-	if receipt.MessageID != message.MessageID || receipt.WorkspaceKey != message.WorkspaceKey || message.State != workspace.DeadLetter || message.LastErrorCode == nil || message.Attempts == ^uint64(0) {
+	if receipt.Resolution != "unresolved" || receipt.MessageID != message.MessageID || receipt.WorkspaceKey != message.WorkspaceKey || message.State != workspace.DeadLetter || message.LastErrorCode == nil || *message.LastErrorCode != "unresolvedDelivery" || message.Attempts == ^uint64(0) {
 		return OperationResult{}, api.Reject("retryRejected")
 	}
 	var stored ResolutionReceipt
 	if err := state.ReadJSON("projects/"+message.WorkspaceKey+"/receipts/"+receipt.ReceiptID+".json", &stored); err != nil || stored != receipt {
+		return OperationResult{}, api.Reject("retryRejected")
+	}
+	retryReceiptPath := "projects/" + message.WorkspaceKey + "/receipts/retry-" + receipt.ReceiptID + ".json"
+	var existingRetry OperationResult
+	if err := state.ReadJSON(retryReceiptPath, &existingRetry); err == nil || !store.IsNotFound(err) {
 		return OperationResult{}, api.Reject("retryRejected")
 	}
 	result.State = "preview:readyToSend"
@@ -260,13 +265,13 @@ func Retry(options RetryOptions) (OperationResult, error) {
 	message.State = workspace.ReadyToSend
 	message.NextAttemptAt = nil
 	message.LastErrorCode = nil
+	result.State = string(message.State)
 	if err := state.WriteJSON(path, message); err != nil {
 		return OperationResult{}, api.Reject("storageRejected")
 	}
 	if err := state.WriteJSON("projects/"+message.WorkspaceKey+"/receipts/retry-"+receipt.ReceiptID+".json", result); err != nil {
 		return OperationResult{}, api.Reject("storageRejected")
 	}
-	result.State = string(message.State)
 	return result, nil
 }
 
@@ -382,10 +387,8 @@ func Export(options ExportOptions) (ExportResult, ExportReceipt, error) {
 	if options.Destination == "" {
 		return result, ExportReceipt{}, api.Reject("invalidArguments")
 	}
-	if len(entries) > 0 {
-		if err := approvedBodyDestination(options.Destination, options.ApprovedRoots); err != nil {
-			return result, ExportReceipt{}, err
-		}
+	if err := approvedBodyDestination(options.Destination, options.ApprovedRoots); err != nil {
+		return result, ExportReceipt{}, err
 	}
 	if err := newDestination(options.Destination, ""); err != nil {
 		return result, ExportReceipt{}, err

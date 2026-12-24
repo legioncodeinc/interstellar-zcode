@@ -64,9 +64,24 @@ func TestDeadOwnedLockRecoveryWithoutUnknownProcessTermination(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "control", "core.lock"), []byte(lock), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	instance := `{"schemaVersion":1,"generation":49,"pid":99999999}` + "\n"
+	if err := os.WriteFile(filepath.Join(root, "control", "instance.json"), []byte(instance), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	server, err := Listen(root, 50, os.Getpid(), handler{generation: 50})
 	if err != nil {
 		t.Fatal(err)
+	}
+	generation, err := CurrentGeneration(root)
+	if err != nil || generation != 50 {
+		t.Fatalf("recovered generation = %d, %v", generation, err)
+	}
+	if _, err := Listen(root, 51, os.Getpid(), handler{generation: 51}); api.ErrorCode(err) != "instanceConflict" {
+		t.Fatalf("second live instance error = %v", err)
+	}
+	generation, err = CurrentGeneration(root)
+	if err != nil || generation != 50 {
+		t.Fatalf("live generation metadata changed to %d, %v", generation, err)
 	}
 	go server.Serve(context.Background())
 	time.Sleep(10 * time.Millisecond)

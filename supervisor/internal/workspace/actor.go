@@ -92,7 +92,7 @@ func (actor *Actor) preserveAmbiguousRoleClaims() {
 	authoritative := make([]Claim, 0, len(actor.roster.Claims))
 	ambiguous := make([]Claim, 0, len(actor.roster.Claims))
 	for _, claim := range actor.roster.Claims {
-		if roles[claim.Role] > 1 || sessions[claim.SessionID] > 1 {
+		if claim.State == "ambiguous" || roles[claim.Role] > 1 || sessions[claim.SessionID] > 1 {
 			claim.State = "ambiguous"
 			claim.EvidenceCode = "roleClaimAmbiguous"
 			ambiguous = append(ambiguous, claimCopy(claim))
@@ -105,12 +105,23 @@ func (actor *Actor) preserveAmbiguousRoleClaims() {
 }
 
 func (actor *Actor) validateRoster(roster Roster) error {
-	if roster.SchemaVersion != SchemaVersion || roster.WorkspaceKey != actor.binding.WorkspaceKey || len(roster.Claims) > len(roleSet) || len(roster.ReleaseTombstones) > len(roleSet) {
+	if roster.SchemaVersion != SchemaVersion || roster.WorkspaceKey != actor.binding.WorkspaceKey || len(roster.ReleaseTombstones) > len(roleSet) {
+		return storageCorrupt(ErrInvalidInput)
+	}
+	authoritativeClaims, ambiguousClaims := 0, 0
+	for _, claim := range roster.Claims {
+		if claim.State == "ambiguous" {
+			ambiguousClaims++
+		} else {
+			authoritativeClaims++
+		}
+	}
+	if authoritativeClaims > len(roleSet) || ambiguousClaims > len(roleSet) {
 		return storageCorrupt(ErrInvalidInput)
 	}
 	for _, claim := range roster.Claims {
 		if !ValidRole(claim.Role) || !sessionIDPattern.MatchString(claim.SessionID) ||
-			(claim.State != "starting" && claim.State != "owned") || claim.ClaimGeneration == 0 ||
+			(claim.State != "starting" && claim.State != "owned" && claim.State != "ambiguous") || claim.ClaimGeneration == 0 ||
 			claim.ClaimGeneration > roster.Generation || !validMetadataCode(claim.EvidenceCode) ||
 			!validMetadataCode(claim.Lifecycle.State) {
 			return storageCorrupt(ErrInvalidInput)
@@ -337,6 +348,14 @@ func cloneRoster(roster Roster) Roster {
 	return roster
 }
 
+func rosterForWrite(roster Roster, ambiguous []Claim) Roster {
+	roster = cloneRoster(roster)
+	for _, claim := range ambiguous {
+		roster.Claims = append(roster.Claims, claimCopy(claim))
+	}
+	return roster
+}
+
 func findClaim(roster Roster, role string) (Claim, bool) {
 	for _, claim := range roster.Claims {
 		if claim.Role == role {
@@ -367,6 +386,11 @@ func (actor *Actor) Claim(evidence ClaimEvidence) (Claim, error) {
 	}
 	if evidence.ConnectionGeneration != actor.binding.ConnectionGeneration {
 		return Claim{}, ErrStaleGeneration
+	}
+	for _, claim := range actor.ambiguousRoles {
+		if claim.Role == evidence.Role || claim.SessionID == evidence.SessionID {
+			return Claim{}, ErrRoleClaimConflict
+		}
 	}
 	if current, exists := findClaim(actor.roster, evidence.Role); exists {
 		if current.SessionID == evidence.SessionID && current.ClaimGeneration == evidence.ClaimGeneration {
@@ -403,7 +427,7 @@ func (actor *Actor) Claim(evidence ClaimEvidence) (Claim, error) {
 	roster.Generation = evidence.ClaimGeneration
 	roster.Claims = append(roster.Claims, claim)
 	sort.Slice(roster.Claims, func(i, j int) bool { return roster.Claims[i].Role < roster.Claims[j].Role })
-	if err := actor.store.WriteJSON(rosterPath(actor.binding.WorkspaceKey), roster); err != nil {
+	if err := actor.store.WriteJSON(rosterPath(actor.binding.WorkspaceKey), rosterForWrite(roster, actor.ambiguousRoles)); err != nil {
 		return Claim{}, err
 	}
 	actor.roster = roster
@@ -450,7 +474,7 @@ func (actor *Actor) ConfirmClaim(evidence ClaimEvidence) (Claim, error) {
 			break
 		}
 	}
-	if err := actor.store.WriteJSON(rosterPath(actor.binding.WorkspaceKey), roster); err != nil {
+	if err := actor.store.WriteJSON(rosterPath(actor.binding.WorkspaceKey), rosterForWrite(roster, actor.ambiguousRoles)); err != nil {
 		return Claim{}, err
 	}
 	actor.roster = roster
@@ -500,7 +524,7 @@ func (actor *Actor) Release(request ReleaseRequest) error {
 	if !updated {
 		roster.ReleaseTombstones = append(roster.ReleaseTombstones, tombstone)
 	}
-	if err := actor.store.WriteJSON(rosterPath(roster.WorkspaceKey), roster); err != nil {
+	if err := actor.store.WriteJSON(rosterPath(roster.WorkspaceKey), rosterForWrite(roster, actor.ambiguousRoles)); err != nil {
 		return err
 	}
 	actor.roster = roster

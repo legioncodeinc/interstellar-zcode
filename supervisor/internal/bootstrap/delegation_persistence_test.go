@@ -46,3 +46,54 @@ func TestSaveDelegationPromotesExactlyOnePendingCandidate(t *testing.T) {
 		t.Fatalf("delegation replay was not idempotent: duplicate=%t err=%v", duplicate, err)
 	}
 }
+
+func TestSaveDelegationRepairsPartialWritesOnRetry(t *testing.T) {
+	fixture := newDelegationFixture(t, "partial_retry")
+	registration, err := NewDelegationRegistration(fixture.request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.state.WriteJSON(RegistrationPath(registration.WorkspaceKey, registration.PrincipalID), registration); err != nil {
+		t.Fatal(err)
+	}
+	if _, duplicate, err := SaveDelegation(fixture.state, fixture.request); err != nil || duplicate {
+		t.Fatalf("missing delegation record was not repaired: duplicate=%t err=%v", duplicate, err)
+	}
+	if err := fixture.state.Remove(delegationReceiptPath(fixture.request.WorkspaceKey, fixture.request.DelegationID)); err != nil {
+		t.Fatal(err)
+	}
+	if _, duplicate, err := SaveDelegation(fixture.state, fixture.request); err != nil || !duplicate {
+		t.Fatalf("matching delegation replay failed: duplicate=%t err=%v", duplicate, err)
+	}
+	var receipt DelegationReceipt
+	if err := fixture.state.ReadJSON(delegationReceiptPath(fixture.request.WorkspaceKey, fixture.request.DelegationID), &receipt); err != nil {
+		t.Fatalf("missing receipt was not repaired: %v", err)
+	}
+	if receipt.DelegationID != fixture.request.DelegationID || receipt.RequestHash == "" || receipt.CreatedAt.IsZero() {
+		t.Fatalf("repaired receipt is incomplete: %+v", receipt)
+	}
+}
+
+func TestCheckDelegationRepairsRegistrationOnlyState(t *testing.T) {
+	fixture := newDelegationFixture(t, "alpha")
+	registration, err := NewDelegationRegistration(fixture.request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.state.WriteJSON(RegistrationPath(registration.WorkspaceKey, registration.PrincipalID), registration); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordDelegationRuntimeAcceptance(fixture.state, fixture.request); err != nil {
+		t.Fatal(err)
+	}
+	duplicate, err := CheckDelegation(fixture.state, fixture.request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if duplicate {
+		t.Fatal("registration-only state unexpectedly looked like a completed delegation")
+	}
+	if _, duplicate, err := SaveDelegation(fixture.state, fixture.request); err != nil || duplicate {
+		t.Fatalf("command preflight blocked exact registration repair: duplicate=%t err=%v", duplicate, err)
+	}
+}

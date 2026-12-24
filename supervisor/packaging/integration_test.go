@@ -35,7 +35,15 @@ func TestRealRelocatedBuildAndOfflineLifecycle(t *testing.T) {
 	assertSameBytes(t, first.ArchivePath, second.ArchivePath)
 	assertSameBytes(t, first.ArchiveManifestPath, second.ArchiveManifestPath)
 	assertNoIntegrationPaths(t, first.AppPath, []string{source, firstSource, secondSource, firstOut, secondOut})
-	report, err := Verify(ctx, VerifyOptions{ArtifactDir: firstOut, RuntimeChecks: true})
+	workingDirectory, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relativeFirstOut, err := filepath.Rel(workingDirectory, firstOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := Verify(ctx, VerifyOptions{ArtifactDir: relativeFirstOut, RuntimeChecks: true})
 	if err != nil {
 		t.Fatalf("real Verify() error: %v", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/getlantern/systray"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/api"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/core"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/tray"
@@ -36,8 +37,12 @@ type statusSnapshot struct {
 	} `json:"workspaces"`
 }
 
+func logsRoot(stateRoot string) string {
+	return filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(stateRoot))), "Logs", "Interstellar Supervisor")
+}
+
 func runTray(ctx context.Context, service *core.Service, stateRoot string, shutdown func()) error {
-	logRoot := filepath.Join(filepath.Dir(filepath.Dir(stateRoot)), "Logs", "Interstellar Supervisor")
+	logRoot := logsRoot(stateRoot)
 	actions := tray.Actions{
 		ShowSummary: func() {
 			result, _ := service.Handle(ctx, api.Request{Method: "operator_status"})
@@ -56,7 +61,7 @@ func runTray(ctx context.Context, service *core.Service, stateRoot string, shutd
 				_ = exec.Command("open", logRoot).Start()
 			}
 		},
-		CheckConnections: func() { go service.Handle(context.Background(), api.Request{Method: "operator_check"}) },
+		CheckConnections: func() { go service.Handle(ctx, api.Request{Method: "operator_check"}) },
 		PauseRecovery: func() {
 			service.Handle(ctx, api.Request{Method: "operator_pause", Params: json.RawMessage(`{"paused":true}`)})
 		},
@@ -83,6 +88,15 @@ func runTray(ctx context.Context, service *core.Service, stateRoot string, shutd
 				return
 			case <-ticker.C:
 			}
+		}
+	}()
+	runFinished := make(chan struct{})
+	defer close(runFinished)
+	go func() {
+		select {
+		case <-ctx.Done():
+			systray.Quit()
+		case <-runFinished:
 		}
 	}()
 	return tray.Run(snapshots, actions)

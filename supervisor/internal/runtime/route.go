@@ -107,7 +107,9 @@ func (b *Backend) verifiedRouteTarget(roster workspace.Roster, binding workspace
 	var claim workspace.Claim
 	found := false
 	for _, candidate := range roster.Claims {
-		matches := params.TargetRole != "" && candidate.Role == params.TargetRole || params.TargetSessionID != "" && candidate.SessionID == params.TargetSessionID
+		matches := (params.TargetRole != "" || params.TargetSessionID != "") &&
+			(params.TargetRole == "" || candidate.Role == params.TargetRole) &&
+			(params.TargetSessionID == "" || candidate.SessionID == params.TargetSessionID)
 		if matches && (candidate.State == "starting" || candidate.State == "owned") {
 			claim = candidate
 			found = true

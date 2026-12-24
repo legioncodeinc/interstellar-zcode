@@ -110,12 +110,35 @@ func TestAmbiguousDurableRoleClaimsRemainVisibleWithoutAuthority(t *testing.T) {
 			if _, found := rosterClaimForTest(observed, test.role, test.sessionID); found {
 				t.Fatal("ambiguous observation selected an authoritative claimant")
 			}
+			if _, err := actor.Claim(ClaimEvidence{WorkspaceKey: fixture.keyA, Role: test.role, SessionID: test.sessionID, ClaimGeneration: observed.Generation + 1, ConnectionGeneration: 1, HookVerified: true}); !errors.Is(err, ErrRoleClaimConflict) {
+				t.Fatalf("ambiguous claim conflict = %v", err)
+			}
+			if _, err := actor.Claim(ClaimEvidence{WorkspaceKey: fixture.keyA, Role: "CASE", SessionID: "sess_case", ClaimGeneration: observed.Generation + 1, ConnectionGeneration: 1, HookVerified: true}); err != nil {
+				t.Fatalf("unrelated claim failed: %v", err)
+			}
 			raw, err := os.ReadFile(fixture.state.Root() + "/" + rosterPath(fixture.keyA))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(string(raw), test.sessionID) {
+			if !strings.Contains(string(raw), test.sessionID) || !strings.Contains(string(raw), "roleClaimAmbiguous") {
 				t.Fatal("durable ambiguity evidence was rewritten")
+			}
+			reopenedManager, err := NewManager(fixture.state, NewMemoryCounter(), Limits{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reopenedActor, err := reopenedManager.Workspace(fixture.keyA)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ambiguous = 0
+			for _, claim := range reopenedActor.Roster().Claims {
+				if claim.State == "ambiguous" && claim.EvidenceCode == "roleClaimAmbiguous" {
+					ambiguous++
+				}
+			}
+			if ambiguous != 2 {
+				t.Fatalf("ambiguous metadata did not survive reload: %+v", reopenedActor.Roster().Claims)
 			}
 		})
 	}
@@ -151,5 +174,54 @@ func TestConflictingClaimAndFreshConnectionFence(t *testing.T) {
 	messages, err := fixture.a.MailboxRead(freshRecipient, ReadQuery{})
 	if err != nil || len(messages) != 1 || messages[0].MessageID != receipt.Message.MessageID {
 		t.Fatalf("fresh recipient read = %+v, %v", messages, err)
+	}
+}
+
+func TestRosterCombinedAmbiguityBoundarySurvivesRestart(t *testing.T) {
+	fixture := newFixture(t, Limits{})
+	roster := fixture.a.Roster()
+	for _, role := range Roles() {
+		if _, found := findClaim(roster, role); found {
+			continue
+		}
+		candidate := roster.Claims[0]
+		candidate.Role = role
+		candidate.SessionID = "sess_" + strings.ToLower(role)
+		candidate.State = "owned"
+		candidate.EvidenceCode = "roleClaimObserved"
+		roster.Claims = append(roster.Claims, claimCopy(candidate))
+	}
+	ambiguous := roster.Claims[0]
+	ambiguous.State = "ambiguous"
+	ambiguous.EvidenceCode = "roleClaimAmbiguous"
+	roster.Claims = append(roster.Claims, claimCopy(ambiguous))
+	if err := fixture.state.WriteJSON(rosterPath(fixture.keyA), roster); err != nil {
+		t.Fatal(err)
+	}
+	reopenedManager, err := NewManager(fixture.state, NewMemoryCounter(), Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopenedActor, err := reopenedManager.Workspace(fixture.keyA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(reopenedActor.Roster().Claims); got != len(roleSet)+1 {
+		t.Fatalf("combined authoritative and ambiguous claims = %d", got)
+	}
+	invalidFixture := newFixture(t, Limits{})
+	invalid := invalidFixture.a.Roster()
+	for i := 0; i < len(roleSet)+1; i++ {
+		invalid.Claims = append(invalid.Claims, claimCopy(ambiguous))
+	}
+	if err := invalidFixture.state.WriteJSON(rosterPath(invalidFixture.keyA), invalid); err != nil {
+		t.Fatal(err)
+	}
+	invalidManager, err := NewManager(invalidFixture.state, NewMemoryCounter(), Limits{})
+	if err == nil {
+		_, err = invalidManager.Workspace(invalidFixture.keyA)
+	}
+	if err == nil || !strings.Contains(err.Error(), "storageRejected") {
+		t.Fatalf("restart rejected too much ambiguity error = %v", err)
 	}
 }
