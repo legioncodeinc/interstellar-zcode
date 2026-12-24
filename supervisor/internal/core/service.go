@@ -196,8 +196,14 @@ func (s *Service) Handle(ctx context.Context, req api.Request) (json.RawMessage,
 	if slot == nil {
 		return nil, api.Reject("workspaceUnknown")
 	}
-	slot.mu.Lock()
-	defer slot.mu.Unlock()
+	// Desktop can run the recipient's prompt hook before returning send
+	// admission. A signed roster read must finish even while that route holds
+	// the workspace lock. Dispatch still authenticates the request and the
+	// actor takes its own snapshot lock. Keep mutations serialized.
+	if req.Method != "role_list" {
+		slot.mu.Lock()
+		defer slot.mu.Unlock()
+	}
 	return slot.backend.Dispatch(ctx, req)
 }
 

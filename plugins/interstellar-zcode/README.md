@@ -12,6 +12,20 @@ Version 0.2.1 provides commands, role guides, agents and hooks for ZCode. You ca
 
 The plugin does not automatically choose a transport by operating system. The optional [crew-router](../../.zcode/crew-router/README.md) has a separate registration and delivers context only on a recipient hook. Linux and Windows have no supported Supervisor integration. Plugin-only parity on those systems remains unverified.
 
+## Check the current mode
+
+Use the `supervisor-mode` line in the doctor report. The primary hook checks the current task on session start and prompt submission. Only enrolled candidates trigger a signed roster read, with a two-second timeout. The three supplemental reference hooks do not make additional connection checks. Detection never opens a chat, creates a task, wakes a model or sends a message.
+
+| Mode | What to do |
+| --- | --- |
+| `plugin-only` | Use role commands within the tools available. If the folder already has a crew, open its existing role from the menu bar. |
+| `supervised` | The current claim and live Desktop channel match. Reuse the existing role. A recipient can still be busy. |
+| `disconnected` | Preserve enrollment. Check **Workspace Status**, ZCode’s extension permission and **Check Connections**. Do not switch routes. The next prompt checks again. |
+
+For a read-only diagnostic, the plugin’s `scripts/supervisor-client.mjs mode` accepts no selectors. Run it with Node from the task’s project root in the original ZCode environment. It reports the mode, a short reason and the verified role when available. Outside a task, `no-session` describes the missing task context and says nothing about other sessions.
+
+Update the app and plugin together. `supervisor-update-required` means the signed roster lacks the Desktop connection field required by this plugin. A local marker remembers a previously verified session if its enrollment files disappear. That marker can block an unsafe fallback but cannot authorize a role.
+
 ## What is in here
 
 | Path | Responsibility |
@@ -20,6 +34,7 @@ The plugin does not automatically choose a transport by operating system. The op
 | `commands/`, `agents/`, `skills/` | 11 commands, 10 agent profiles and 22 skills adapted from Interstellar Coding 3.2.0 |
 | `hooks/hooks.json`, `hooks/crew-hook.mjs` | Session and prompt context, claim handling and the ledger edit guard |
 | `hooks/lib/role-packet.mjs` | Reads the installed command, agent, skill, guides, shared agreement and role-specific reference files |
+| `scripts/supervisor-mode.mjs` | Classifies local enrollment and validates the signed roster without picking an alternate transport |
 | `scripts/supervisor-client.mjs` | Checks an enrolled task's identity and requests signed roster and delivery operations |
 | `scripts/desktop-extension.mjs` | Connects to the local Supervisor and uses ZCode Desktop’s session API for creation, opening, delivery and updates |
 | `scripts/doctor.mjs` | Setup checks used by `/doctor` |

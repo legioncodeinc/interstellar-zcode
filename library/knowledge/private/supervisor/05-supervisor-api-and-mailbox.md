@@ -228,6 +228,10 @@ Rerunning an identical release with the same generation and claimant is idempote
 
 Read-only. Optional selector `workspaceKey` is mandatory unless scoped. Returns bounded claim metadata, never approved actions, mailbox text, or credential fields.
 
+The authenticated response also includes `desktopConnected` for the local extension channel, `interactive` for an enabled and verified workspace, and the current binding’s `connectionGeneration`. The plugin requires a unique owned claim for the task and role with matching connection and claim generations. It checks the signed roster again before routing. Missing proof, a stale claim or a dropped channel keeps the task disconnected. Neither membership nor a connected socket proves the recipient is idle.
+
+The service permits this authenticated snapshot during a pending Desktop handoff because the recipient hook may execute before Desktop returns admission. Mutating workspace calls remain serialized.
+
 Each row includes:
 
 - `role`, `sessionId`, `state`

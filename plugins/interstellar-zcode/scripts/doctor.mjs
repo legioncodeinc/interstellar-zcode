@@ -8,6 +8,8 @@
 //
 // The TypeSafe key is never printed, logged or written by this script. Output names only
 // where the key came from: "present (env)", "present (file)" or "missing".
+import { detectSupervisor } from "./supervisor-client.mjs";
+import { modeMessage } from "./supervisor-mode.mjs";
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
@@ -253,6 +255,8 @@ function checkProject(repo) {
 
 function runChecks(env, repo) {
   const checks = [checkNode(), checkDir("interstellar-home", interstellarHome(env)), checkDir("crew-home", crewHome(env)), checkEnvFile(env)];
+  const mode = detectSupervisor(env.ZCODE_SESSION_ID, repo || process.cwd(), env);
+  checks.push(result("supervisor-mode", mode.mode === "disconnected" ? "WARN" : "PASS", modeMessage(mode)));
   const key = checkKey(env);
   checks.push(key.check);
   for (const tool of OPTIONAL_TOOLS) checks.push(checkTool(tool));
