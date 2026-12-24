@@ -1,0 +1,12 @@
+start=2026-12-24 05:06:24 EST
+cwd=supervisor module
+go version go1.27.4 darwin/arm64
+command=GOTOOLCHAIN=local go vet ./...
+vet_exit=0
+command=GOTOOLCHAIN=local go mod verify
+all modules verified
+mod_verify_exit=0
+command=gofmt -l all Go files
+gofmt_output=EMPTY
+gofmt_exit=0
+end=2026-12-24 05:06:24 EST

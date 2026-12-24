@@ -1,0 +1,10 @@
+start=2026-12-24 05:06:58 EST
+cwd=supervisor module
+go version go1.27.4 darwin/arm64
+command=SUPERVISOR_PACKAGE_LOCAL_INTEGRATION=1 GOTOOLCHAIN=local GOPROXY=off go test -count=1 -run TestRealRelocatedBuildAndOfflineLifecycle -v ./packaging
+=== RUN   TestRealRelocatedBuildAndOfflineLifecycle
+--- PASS: TestRealRelocatedBuildAndOfflineLifecycle (1.62s)
+PASS
+ok  	github.com/legioncodeinc/interstellar-supervisor/packaging	1.703s
+exit=0
+end=2026-12-24 05:06:59 EST

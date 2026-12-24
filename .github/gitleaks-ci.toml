@@ -1,0 +1,23 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Exact sequential workspace identifiers used only in public protocol fixtures."
+stopwords = [
+  '''ws1_0123456789abcdef0123''',
+  '''ws1_1123456789abcdef0123''',
+]
+
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Deterministic mailbox idempotency fixtures with no live authority."
+condition = "AND"
+paths = [
+  '''supervisor/internal/workspace/budget_test\.go$''',
+  '''supervisor/internal/workspace/workspace_test\.go$''',
+]
+regexes = [
+  '''bytes-(normal|urgent)-[ab]00[12]''',
+  '''global-(normal|urgent)-00[12]''',
+]
