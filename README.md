@@ -113,6 +113,11 @@ The [catalog](.claude-plugin/marketplace.json) at the repository root exposes th
 
 - [The plugin](plugins/interstellar-zcode/README.md): what is in it, install, update, a trial prompt, and the known gaps.
 - [The relay](.zcode/crew-router/README.md): the route tool, its limits, its security model and how it delivers.
+- [Supervisor](supervisor/README.md): architecture, current platform boundaries, local verification, and packaging.
+
+## Contribute and community
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for branch policy and verification, [SECURITY.md](SECURITY.md) for private disclosure, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for participation and privacy standards. Review [LICENSE.md](LICENSE.md) and the component notices before distributing work.
 
 For other great plugins Interstellar works with, check out [The Wasp Nest](https://github.com/legioncodeinc/vibe-coding-tools). It's where the skills the role guides load come from.
 
@@ -120,7 +125,7 @@ For other great plugins Interstellar works with, check out [The Wasp Nest](https
 
 ## License and attribution
 
-Interstellar for ZCode is created by **Mario Aldayuz and [Legion Code Inc.](https://www.legioncodeinc.com)**. First-party material is licensed under [AGPL-3.0-or-later](plugins/interstellar-zcode/LICENSE.md). The crew files are adapted from the Interstellar Coding plugin and keep its license; see [third-party notices](plugins/interstellar-zcode/THIRD-PARTY-NOTICES.md).
+Interstellar for ZCode is created by **Mario Aldayuz and [Legion Code Inc.](https://www.legioncodeinc.com)**. First-party plugin material is licensed under [AGPL-3.0-or-later](plugins/interstellar-zcode/LICENSE.md). The crew files are adapted from the Interstellar Coding plugin and keep its license; see [third-party notices](plugins/interstellar-zcode/THIRD-PARTY-NOTICES.md).
 
 Built for vibe coders. Go ship something you can prove works.
 

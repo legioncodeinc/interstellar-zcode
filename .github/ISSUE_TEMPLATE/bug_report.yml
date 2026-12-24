@@ -1,0 +1,76 @@
+name: Bug report
+description: Report a reproducible unexpected behavior in maintained code.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start with the behavior that actually happened and where it occurred. Redact credentials, private prompt text, customer PII, victim information, real session identifiers, and machine-specific paths. Report suspected vulnerabilities privately through Security Advisories instead of this form.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Behavior and impact
+      description: Explain actual behavior, expected secure or correct behavior, and why this matters.
+      placeholder: "Example: After closing an incident, its BRAND delegation still activates a COOP child."
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: Version or commit SHA
+      description: Provide the full revision affected, if available.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      options:
+        - Crew plugin or hooks
+        - MCP relay
+        - Supervisor runtime or operator
+        - Packaging or signing boundaries
+        - CI or repository configuration
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Give numbered steps, smallest possible fixture, environment, architecture, and observed result. Use temporary directories and synthetic identities.
+      placeholder: |
+        1. Create a disposable workspace.
+        2. Register the synthetic parent and incident.
+        3. Run the command with the exact input.
+        4. Observe the unexpected result.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and runtime versions
+      description: Include OS, architecture, Node or Go version, and host application version when relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs or evidence
+      description: Redact and attach only the relevant error text or output. Include no live credentials, private files, or unrelated transcripts.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: safe-research
+    attributes:
+      label: Research boundaries
+      options:
+        - label: I removed secrets, private data, real session IDs, and identifying machine paths from this report.
+          required: true
+        - label: I used synthetic fixtures and disposable state rather than another person's account, credentials, production data, or live service.
+          required: true
+        - label: I understand this report is a bug report, not approval to change settings, deploy, or expand scope.
+          required: true

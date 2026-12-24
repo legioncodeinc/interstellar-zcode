@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security advisory
+    url: https://github.com/legioncodeinc/interstellar-zcode/security/advisories/new
+    about: Use the private advisory form for suspected vulnerabilities and exposed credentials.
+  - name: Contribution and verification guide
+    url: https://github.com/legioncodeinc/interstellar-zcode/blob/main/CONTRIBUTING.md
+    about: Review branch policy, local checks, release gates, and evidence requirements before contributing.
+  - name: Supervisor contributor guide
+    url: https://github.com/legioncodeinc/interstellar-zcode/blob/main/supervisor/README.md
+    about: Read current platform boundaries, architecture, and local verification commands.
