@@ -143,22 +143,20 @@ A diagnostics bundle contains schema version, service status, configuration vali
 
 ## 10. Tray and status operations
 
-Initial tray surfaces are intentionally simple:
+The macOS popover separates connection state, membership, readiness and delivery. Each describes a different observation.
 
-| Surface | Contents |
+| Surface | What it reports or changes |
 | --- | --- |
-| Tray icon | Monochrome status: starting, healthy, degraded, paused, or offline. |
-| Summary | Project count, ready/recovering counts, pending and priority counts, last error code. |
-| Project list | Operator label, readiness, lifecycle, interactive compatibility, pending counts. |
-| Mailbox status | Queue counts, oldest pending age, last delivery result, and dead-letter counts. No message text by default. |
-| Event list | Paginated metadata events with code, time, workspace, generation, and generic error class. |
-| Actions | Check connections, pause/resume lifecycle recovery, open logs folder, quit supervisor. |
+| Monochrome orbit | Healthy is stationary. Working moves the satellite. Recovery pulses it. Pause and error use distinct symbols. Reduce Motion suppresses animation. |
+| Connected | The authenticated Desktop channel is present. Individual sessions can still be busy or unavailable. |
+| Folder and crew count | The selected workspace and number of owned roles out of ten. Clicking a role revalidates the existing session before opening it. |
+| Ready, Recovering and Pending | Current health counts and pending routine plus priority mail in this workspace. |
+| Recent handoffs | The two latest confirmed deliveries with sender, recipient and relative time. No message bodies. |
+| Bind Workspace, Start Crew and Test Crew | Explicit confirmation for one verification turn, one welcome per fresh role or ten test messages respectively. |
+| Pause / Resume Recovery | Controls future lifecycle probes and wakes across workspaces. It does not cancel running turns or revoke delivered messages. |
+| Gear and Logs | Supervisor summary, workspace and mailbox details, connection checks, crew actions, quit and access to the local log folder. |
 
-`Check connections` runs only safe capability, metadata, and recovery checks. It never sends a test prompt.
-
-`Pause lifecycle recovery` stops future probes and wakes, not an in-flight user prompt or supervisor-originated message already acknowledged for delivery. Status states that distinction when needed.
-
-Tray displays `starting` until checks justify `healthy`. Unsupported capabilities, stale stores, unknown projects, and failed assumptions remain visible, never hidden behind a green indicator.
+**Check Connections** performs capability and recovery checks without a model prompt. Use this before considering a billable test. A delivered record alone cannot establish that a recipient answered. If admission is uncertain, reconcile it before retrying.
 
 ## 11. Update and failure policy
 

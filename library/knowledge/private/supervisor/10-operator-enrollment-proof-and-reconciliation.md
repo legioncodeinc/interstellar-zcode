@@ -11,6 +11,10 @@ First-TARS and child delegation flows, signed envelopes, retained-state export, 
 
 This chapter supplies the concrete operator and wire surfaces required by [Authentication and authorization](09-authentication-and-authorization.md), [Mailbox and API](05-supervisor-api-and-mailbox.md), and [Lifecycle recovery](04-lifecycle-and-native-protocol.md).
 
+## Current menu bar entry points
+
+On macOS, **Bind Workspace** verifies a local project and **Start Crew** enrolls missing members. An existing member record can support a resumed enrollment only when its identity and session still match. The controller checks the current generation before opening a conversation. An open action cannot grant a claim, create a session or send a message. See [the enrollment controller](../../../../supervisor/cmd/supervisor/crew.go) and [navigation checks](../../../../supervisor/cmd/supervisor/panel.go).
+
 ## 1. Enrollment and delegation storage
 
 In addition to the paths in [State, identity, and registration](03-state-identity-and-registration.md):

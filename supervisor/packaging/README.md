@@ -2,6 +2,12 @@
 
 This tool builds and inspects a user-local `Interstellar Supervisor.app` without installing, registering, signing, notarizing, activating, or publishing anything. It uses the Go standard library and existing Go and macOS command-line tools. The produced application does not need Go at runtime.
 
+## Platform and installation boundary
+
+Supervisor packaging is **macOS only**. The package tool requires a Darwin host, a local Go toolchain, cached module dependencies and the Apple build tools. The [release file](release.json) sets the minimum macOS version to 13.0. `arm64` means Apple silicon and `amd64` means Intel Mac. Neither switch builds a Linux or Windows app.
+
+The expected installed path is `~/Applications/Interstellar Supervisor.app/Contents/MacOS/interstellar-supervisor`. Opening the app with no arguments selects tray mode. The LaunchAgent includes `run --foreground --tray --state-root` followed by the private state directory. A generated package does not provision ZCode approvals or an installed service. See [operator prerequisites](../README.md#before-you-bind-a-workspace).
+
 ## Build
 
 From `supervisor/`, choose a new or empty output directory. Existing contents are never deleted or replaced.
@@ -17,7 +23,7 @@ make package OUT=/tmp/supervisor-universal ARCH=universal
 Each fresh output contains:
 
 - `Interstellar Supervisor.app/Contents/Info.plist` and `PkgInfo` with fixed bundle identity, version, minimum macOS version, and agent metadata.
-- One signed-input executable in `Contents/MacOS`. The word input does not mean a signature was created or checked.
+- One executable at `Contents/MacOS/interstellar-supervisor` ready for a separate signing step.
 - The approved application icon in `Contents/Resources/Interstellar.icns`. AppKit draws the menu bar orbit as a monochrome template.
 - Five existing first-party tray PNG assets under `Contents/Resources/tray`.
 - First-party and third-party license notices under `Contents/Resources/licenses`.
@@ -73,6 +79,8 @@ The documented release update path is: verify both artifacts; stop new sends and
 Static update approval proves only identity, monotonic build number, and architecture coverage. Installation, restart with persisted state, service registration, and rollback remain `update_install_restart_rollback: NOT_RUN` until exercised on an authorized packaged target. No automatic updater or downgrade is implemented.
 
 ## External release proof
+
+A locally signed Apple Development build was exercised separately on Apple silicon. See [macOS development evidence](../../library/knowledge/private/supervisor/08-delivery-and-acceptance.md#macos-development-evidence).
 
 This pipeline never accesses signing identities or notarization credentials. `developer_id_signature`, `notarization_and_gatekeeper`, and `desktop_tray_and_service` remain NOT_RUN. An ad hoc linker signature is not Developer ID evidence. After separately authorized distribution work, reviewers still need real outputs from the source-plan commands:
 

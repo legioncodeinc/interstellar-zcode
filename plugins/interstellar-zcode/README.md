@@ -2,38 +2,29 @@
 
 # interstellar-zcode
 
-Version 0.2.1.
+Version 0.2.1 provides commands, role guides, agents and hooks for ZCode. You can use commands in an ordinary task. For a roster of dedicated conversations, live handoffs and automatic recovery, install and configure the separate **macOS-only [Supervisor](../../supervisor/README.md)**.
 
-The Interstellar Coding crew, packaged for ZCode: TARS, KIPP, CASE, LADY, MOON, OWEL, COOP, MURPH, RANGER and BRAND. It carries the crew's guides, commands and agents, a ZCode manifest, and a hook file that only names events this host actually has.
+## How a task gets its role
 
-## Why this exists
+- **Plugin only.** A role command such as `/kipp` records a claim for the current session. The start hook can restore that role. A typed command does not provision a Supervisor identity.
+- **Enrolled on macOS.** The hook checks the actual ZCode project and session against the enabled binding, owned claim and matching member generation. It loads the assigned role and gives that task its signed client instructions. Check the current roster before sending.
+- **Enrolled but unavailable.** Local membership can outlast the running service. If the client cannot verify the role or reach Desktop, stop and check the connection. Never create a second crew or use another route to retry an uncertain send.
 
-The crew was written for Claude Code. Its hook file names seven events, including `PreCompact`, `UserPromptExpansion` and `SubagentStart`. ZCode also supports seven events, but not those three, and that hook file never got declared here. So on ZCode the skills and agents loaded while role claims, session recovery and the ledger guard stayed off, until three hooks were wired into `~/.zcode/cli/config.json` by hand. This plugin declares those three hooks itself.
-
-This version also gives the crew its own names. The role skills are `crew-tars`, `crew-kipp` and so on, the agents are `crew-tars`, `crew-kipp` and so on, and the wording is the crew's own: a guide, a crew member, a loadout.
+The plugin does not automatically choose a transport by operating system. The optional [crew-router](../../.zcode/crew-router/README.md) has a separate registration and delivers context only on a recipient hook. Linux and Windows have no supported Supervisor integration. Plugin-only parity on those systems remains unverified.
 
 ## What is in here
 
-| Path | What it is | Source |
-|---|---|---|
-| `.zcode-plugin/plugin.json` | ZCode manifest: skills, commands, agents, hooks | new |
-| `hooks/hooks.json` | Three hooks, on supported events only | new |
-| `hooks/crew-hook.mjs`, `hooks/lib/interstellar-env.mjs` | The crew hook and its one helper | adapted from 3.2.0 |
-| `skills/` | 22 skills: `crew-protocol`, the ten role guides `crew-<role>`, the eleven command sources | adapted from 3.2.0 |
-| `commands/` | 11 commands: `/interstellar`, `/coop`, `/murph`, `/doctor` and the rest | adapted from 3.2.0 |
-| `agents/` | 10 crew agents, `crew-<role>.md` | adapted from 3.2.0 |
-| `scripts/doctor.mjs` | The script behind `/doctor` | adapted from 3.2.0 |
-| `assets/icon.png` | The Legion logo, 512px. The catalog points at the public copy of the same file in the `legioncodeinc/brands` repo | new |
-| `assets/hero.jpg` | The hero image at the top of the repository README | new |
-| `LICENSE.md`, `THIRD-PARTY-NOTICES.md` | License (AGPL-3.0-or-later) and notices | unchanged from 3.2.0 |
-
-"Adapted" means one thing only. A file equals its original plus three sets of rules:
-
-- Exact renames: the skill names (`crew-kipp-stinger` to `crew-kipp`), the agent names (`crew-kipp-wasp-drone` to `crew-kipp`), the plugin name (`interstellar-coding` to `interstellar-zcode`) and the state folder (`~/.wasp-nest` to `~/.interstellar`).
-- Themed wording: "Stinger" to "guide", "Drone" to "crew member", "armament" and "arm" to "loadout" and "load", and three metadata keys in each role guide (`hive-tier`, `hive-drone`, `pair-drone` to `crew-tier`, `crew-agent`, `paired-agent`).
-- Exact corrections where the second set could not see a pattern or read a word wrongly: two guides that named the old agents with a placeholder, a doubled "crew crew member", and other plugins' agents that had been called crew members. Those are the audit agents LADY dispatches and the routed specialist COOP loads. They read "agent" now.
-
-110 of the 113 files are exactly that. The other three are the doctor script, with one hand-written line; the hook, with two hand-written pieces (the agent-type pattern, and the recognition of ZCode's expanded command form described under "Hooks declared"); and this repository's own `hooks/hooks.json`.
+| Path | Responsibility |
+| --- | --- |
+| `.zcode-plugin/plugin.json` | Plugin resources, Desktop extension and requested `sessions.write` access |
+| `commands/`, `agents/`, `skills/` | 11 commands, 10 agent profiles and 22 skills adapted from Interstellar Coding 3.2.0 |
+| `hooks/hooks.json`, `hooks/crew-hook.mjs` | Session and prompt context, claim handling and the ledger edit guard |
+| `hooks/lib/role-packet.mjs` | Reads the installed command, agent, skill, guides, shared agreement and role-specific reference files |
+| `scripts/supervisor-client.mjs` | Checks an enrolled task's identity and requests signed roster and delivery operations |
+| `scripts/desktop-extension.mjs` | Connects to the local Supervisor and uses ZCode Desktop’s session API for creation, opening, delivery and updates |
+| `scripts/doctor.mjs` | Setup checks used by `/doctor` |
+| `assets/` | Plugin artwork and repository banner |
+| [License](LICENSE.md) and [third-party notices](THIRD-PARTY-NOTICES.md) | License and attribution |
 
 ## Left out on purpose
 
@@ -44,23 +35,21 @@ This version also gives the crew its own names. The role skills are `crew-tars`,
 
 ## What was kept, and why
 
-The role guides do not contain their working methods. They load them from skills in other plugins, and they link to those skills by name: 33 skill names across five plugins, 164 links in 48 files. The plugins are `wasp-nest-core`, `data-and-ai-tools`, `code-audit-tools`, `platform-and-release-tools` and `business-and-product-tools`, all from the `wasp-nest` marketplace. Those names are those plugins' own and are left exactly as they are. So are `/smoke-it`, `/ship-gate`, `pest-controller-suit` and `wasp-nest.lock`, which name commands and a file that other tools provide.
-
-The skills, commands, agents, hooks and scripts no longer mention `interstellar-coding`, the plugin they were adapted from. This README does, where it explains what changed.
+The crew uses working methods from five companion plugins in the [Wasp Nest marketplace](https://github.com/legioncodeinc/vibe-coding-tools). Keep `wasp-nest-core`, `data-and-ai-tools`, `code-audit-tools`, `platform-and-release-tools` and `business-and-product-tools` installed and enabled. The installed reference loader resolves its external files from user-scoped Wasp Nest packages. A missing section blocks work that depends on it.
 
 ## Hooks declared
 
-| Event | Matcher | What it does |
-|---|---|---|
-| `SessionStart` | none | Brings a claimed session its role and tells it to load the role guide |
-| `UserPromptSubmit` | none | A typed crew command (`/kipp`, `/interstellar`, and so on) records the session's role |
+| Event | Behavior |
+| --- | --- |
+| `SessionStart` | Restores a local role claim or supplies the enrolled role’s installed references. |
+| `UserPromptSubmit` | Recognizes a role command in a regular task. In an enrolled task, the verified assignment takes precedence. |
+| `PreToolUse` | Blocks Edit, Write, MultiEdit and NotebookEdit operations targeting the protected ledger. Use the ledger append procedure. |
 
-How a typed command claims a role on ZCode. The host expands a slash command before any hook runs, so the hook receives the expanded text, not what you typed. That text opens with a line like `Run custom command /kipp.` The hook reads the command name from that first line, and nowhere else, so a command body that quotes the phrase, or a sentence that merely mentions `/kipp`, claims nothing. It also still recognizes a raw `/kipp` and the qualified `/interstellar-zcode:kipp`.
-| `PreToolUse` | `Edit\|Write\|MultiEdit\|NotebookEdit` | Denies edits to `ledger.jsonl`. Nothing else is ever denied |
+The first two events each register four sections. **Role** includes the slash command, agent, skill and startup guide. **Guides** includes the role reference and two working guides. **Contract** contains the shared crew protocol. **Loadout** supplies role-specific procedures or templates. Reading a command does not execute it. Unchanged sections can be cached between prompts.
 
-Not declared, because ZCode has no such event: `PreCompact`, `UserPromptExpansion`, `SubagentStart`. The hook handles a session start whose source is `compact`, but nothing shows ZCode sends one. After a compaction, bring the role back by typing its command again.
+In a regular task the hook recognizes raw `/kipp`, qualified `/interstellar-zcode:kipp` and ZCode’s expanded first line `Run custom command /kipp.`. Mentioning the command later in prose does not claim the role. Local claims default to `~/.interstellar/interstellar-zcode/sessions/`. The plugin supports `INTERSTELLAR_HOME` and `INTERSTELLAR_CREW_DIR` overrides for those files. Supervisor enrollment uses separate records.
 
-Role claims live in `~/.interstellar/interstellar-zcode/sessions/`. `INTERSTELLAR_HOME` moves the home folder and `INTERSTELLAR_CREW_DIR` the claims folder. Claims recorded by the older version under `~/.wasp-nest/interstellar-coding/` are not read.
+The manifest does not register `PreCompact`, `UserPromptExpansion` or `SubagentStart`. In a plugin-only session, repeat the role command if context is missing after compaction. In an enrolled session, check the existing role first.
 
 ## Install
 
@@ -68,25 +57,23 @@ Role claims live in `~/.interstellar/interstellar-zcode/sessions/`. `INTERSTELLA
 2. Under **Personal**, open `interstellar-zcode`, pick `interstellar-zcode`, and click **Install**. The details should show version 0.2.1, the name "Interstellar Coding for ZCode" and the Legion logo.
 3. Keep the five plugins listed under "What was kept, and why" installed and enabled. `/doctor` checks for three of them: `wasp-nest-core`, `data-and-ai-tools` and `code-audit-tools`.
 
-If the older `interstellar-coding` plugin has its hooks wired into your `~/.zcode/cli/config.json` by hand, they keep running alongside these three once this plugin is installed. Take the hand-wired ones out then.
-
-A real install from this repository has not been run yet. If a step looks different from what you see, [open an issue](https://github.com/legioncodeinc/interstellar-zcode/issues).
-
-Installed plugins are managed afterwards in **Settings**, under plugins.
+Older hand-wired hooks can run twice alongside the plugin. Check for duplicate registrations before changing anything. Keep unrelated hooks and settings intact.
 
 ## Try it in a new task
 
-Start a new task after installing (old tasks keep the earlier capability list) and send: `Run /interstellar and tell me which crew roles are live.` Expected: the session takes the TARS role and lists the crew roles it started. A second one for the contrarian: `Run /case: is this plan over-engineered for a one-person repo?`
+Ask `/case Is this plan over-engineered for a one-person repo?` for a read-only assessment. Use `/interstellar` to assign an outcome to TARS. Ask which tasks are reachable before delegating work. A list of installed roles alone says nothing about active sessions.
 
-To update later: edit the source, bump the version in `.zcode-plugin/plugin.json` and in `.claude-plugin/marketplace.json` at the repository root, then in the marketplace page open **Marketplace Sources**, refresh `interstellar-zcode`, and click **Update** on the plugin.
+For a published plugin update, refresh the marketplace source and use **Update**. A source merge alone does not update an installed cache. An existing task can retain an older hook registration.
 
 ## Interstellar Supervisor on macOS
 
 The Desktop extension requests **Read and change sessions** (`sessions.write`). In ZCode, open the command center and choose **Reload extensions** after updating the plugin. If Interstellar shows **Needs permission**, use **Grant**. Leave your current tasks open. Session access is managed by ZCode. The supervisor never writes ZCode’s grant records.
 
+First check the [macOS prerequisites](../../supervisor/README.md#before-you-bind-a-workspace).
+
 1. Open a trusted local folder in ZCode and let a first task finish. Keep ZCode open.
 2. Click the orbit in the macOS menu bar, then **Bind Workspace**. Choose the project, select a model and click **Verify and Bind** to authorize one billable verification turn.
-3. Select that project from the folder dropdown and click **Start Crew**. Review the missing roles before confirming. Each gets a dedicated task and identity. TARS delegates each child separately.
+3. Select that project from the folder dropdown and click **Start Crew**. Review the missing roles before confirming. Each fresh role gets a dedicated task, an identity and one billable welcome turn. Resumed enrollments reuse their welcome turn. TARS delegates each child separately.
 4. Click a crew member to open its existing conversation. The Supervisor checks the selected workspace, role and current claim. Opening a chat never submits a message. A gray dot means the role is unclaimed or its state is unknown.
 5. With all ten enrolled, **Test Crew** sends ten billable verification messages after confirmation. Each step checks the signed delivery, recipient mailbox and expected reply before moving on. The final reply returns to TARS. Recent handoffs show confirmed deliveries.
 
@@ -96,22 +83,21 @@ The role hook supplies the signed message client only to an enrolled task. **Che
 
 For new tasks and messages the supervisor calls the Desktop extension over a private local socket. The extension checks the registered workspace, calls ZCode’s session API, and checks the returned operation. Task creation and handoffs stop if the extension is missing, access was revoked or the selected task is busy. Check the existing task and the mailbox before trying again if delivery is uncertain. The supervisor does not send a second copy through a standalone app server.
 
-## What has been checked
+## Read the popover
 
-- ZCode's own validator accepts the manifest: `zcode plugins validate` (CLI 0.18.4, the one bundled with the app) printed "Plugin manifest is valid".
-- ZCode's marketplace helper, given the catalog's path, accepts it unchanged with all of its fields present.
-- The plugin-creator file check (manifest JSON, declared resources exist, paths stay inside the plugin, no leftover placeholders) reports 0 errors.
-- Every skill and agent is named after its folder or file, and the manifest points at all ten agent files.
-- The 497 relative links inside the skills, commands and agents all resolve after the renames.
-- No themed wording is left in the skills, commands, agents, hooks or scripts, apart from other plugins' own identifiers: no "Stinger" as a word, no "Drone", no "armament", no "hive". No sentence still names the old skills or agents, placeholder patterns included.
-- The hook was run by hand from this location, as registered, against a throwaway home: `/kipp` recorded the role under `~/.interstellar/interstellar-zcode/sessions/`, session start brought the role back, `/interstellar-zcode:owel` was recognized and `/interstellar-coding:owel` was not, a session started as the `crew-owel` agent got the OWEL role, an edit to `ledger.jsonl` was denied, an edit to any other file and an ordinary prompt changed nothing, and malformed input failed open. Every run exited 0.
-- Role claims in ZCode's expanded form: a prompt opening with `Run custom command /<name>.` claims the role for all ten crew commands, with each command's real text as the body. `/doctor`, another plugin's qualified command, a command mentioned mid-sentence, the phrase inside a sentence, and the phrase on a later line all claim nothing. The shape of that prompt was read from what ZCode 4.2.0 actually sends a hook, with a temporary recording hook that was removed afterwards.
-- Not done: a real install, and a hook fired through the plugin path by the ZCode runner. Both need the ZCode app. The plugin has since been installed from this repository (0.2.0), and a typed `/kipp` through the installed plugin's hook wrote no claim, which is the defect fixed in 0.2.1. That fix has not yet been seen working through the installed plugin.
+| Indicator | Meaning |
+| --- | --- |
+| Connected | The local Desktop extension channel is connected. Check each role separately. |
+| Crew count | Enrolled roles out of ten in the selected workspace. |
+| Ready / Recovering / Pending | Ready roles, roles recovering and queued messages, including priority mail. |
+| Green / orange / red / gray | Ready, starting or recovering, error or offline, and unclaimed or unknown. Hover for the role state. |
+| Recent handoffs | The two most recently confirmed deliveries and their ages. Check the chat for a completed answer. |
+| Orbit | Stationary when healthy, moving while working, pulsing during recovery, pause symbol when paused, exclamation mark on error. |
 
-## Known gaps
+Use the gear to inspect **Workspace Status** and **Mailbox Status**. If the role is missing, check the folder selector first. If the connection is offline, check that ZCode is open and the extension has permission. Use **Check Connections** for a prompt-free check. Normal delivery needs no chat restart, focus change or manual paste.
 
-- Not installed yet. The manifest passes ZCode's validator, but a real install, and hooks firing through the plugin path, are unproven until you install.
-- `agents` in the manifest: one ZCode guide lists the field as executed, another as recorded only. The validator accepts it.
-- Not standalone. The role guides load their working methods from five other plugins and link to the Wasp Nest repository for them. Giving the crew its own procedures is new content, not a rename, and is not done.
-- `/doctor` tells the model to run `node "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.mjs"`. ZCode documents that variable for hooks. Whether it expands it inside command text is unverified. Its script also checks for the required plugins in a Claude Code config folder (`CLAUDE_CONFIG_DIR`, else `~/.claude/plugins/installed_plugins.json`), while ZCode keeps its own registry at `~/.zcode/cli/plugins/installed_plugins.json`, so that check looks in the wrong place on ZCode.
-- The relay is not part of this plugin, and hand-wired hooks from the older plugin in `~/.zcode/cli/config.json` will run twice alongside these until they are taken out.
+## Diagnostic limits
+
+- `/doctor` checks three dependencies using a Claude-style registry. Confirm the five installed packages in ZCode before acting on a warning. Command-text expansion of `${CLAUDE_PLUGIN_ROOT}` for this utility remains unverified.
+- Granting `sessions.write` does not select Autonomous or Full Access for your crew. The extension requests no `sessions.fullAccess` grant.
+- The macOS acceptance run used an installed development build. It verified the four instruction sections for each role, ten completed turns and live chat and sidebar updates. It did not establish fresh marketplace installation on every machine, every compaction scenario or cross-platform support.

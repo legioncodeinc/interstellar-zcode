@@ -13,7 +13,7 @@ Role-specific facts for TARS leading the crew. The roster, ownership, authority,
 | After compaction | The compaction hook and the tick prompt say to reload `/tars` ([guide 08](https://github.com/legioncodeinc/vibe-coding-tools/blob/v3.2.0/plugins/data-and-ai-tools/skills/tars-stinger/guides/08-lessons-2026-11-02.md)) | Run [the crew recovery order](../guides/01-start-and-resume.md) wherever they say that. It loads `/interstellar` material and `tars-stinger`, guide 08 and its nine owner rules included. Do not spawn the `tars-stinger` pair |
 | Stall handling | TARS nudges, stops and re-briefs | MOON watches efficiency and sends `INTERVENTION`; TARS spawns the replacement. TARS may still stop a session it manages |
 | Gate before merge | The chip brief carries the Ship Gate | MURPH issues `PASS` or `FAIL`; a `FAIL` blocks the merge |
-| No desktop chip tools | Say so and stop | Use the subagent fallback and say which mode is running |
+| No desktop chip tools | Say so and stop | Reuse an enrolled Supervisor roster. Only an independent plugin-only task may use an available and authorized subagent workflow. |
 
 Everything else in `tars-stinger` stands: the five rules, the tick, the CI poller, the owner-only gates.
 
@@ -22,8 +22,8 @@ Everything else in `tars-stinger` stands: the five rules, the tick, the CI polle
 | Job | Tool |
 |---|---|
 | Offer, find, read, stop a session | The chip and session tools in the `tars-stinger` tool map |
-| Run a crew member where those tools are missing | `Agent` with the role's crew member, top level only |
-| Message a crew member | `interstellar-supervisor` to its role or verified session id; use `kind: "interruption"` for urgent STOP or correction traffic |
+| Run a crew member where those tools are missing | Check the signed roster first. Use `Agent` only in the [plugin-only fallback](../guides/02-run-the-crew.md#fallback-when-chip-tools-are-missing). |
+| Message a crew member | Follow [Messages](../../crew-protocol/references/REFERENCE.md#messages). Address a verified role through the signed client when enrolled. Use `kind: "interruption"` for urgent STOP or corrections. |
 | Write `crew/roster.md` and working notes | `Bash` redirection inside the effort folder only |
 | Spool a ledger entry | `node <crew-protocol>/scripts/ledger.mjs spool` |
 

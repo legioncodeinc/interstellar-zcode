@@ -9,11 +9,11 @@ Crew-facing MCP tools, claims, delivery evidence, idempotency, and bounded opera
 - [03-state-identity-and-registration](03-state-identity-and-registration.md)
 - [09-authentication-and-authorization](09-authentication-and-authorization.md)
 
-Crew-facing tools use MCP over stdio. The supervisor is the only supported entry point for inter-agent and inter-session communication. Native protocol calls are private adapter operations, not an alternate regular-chat channel.
+Crew-facing tools use MCP over stdio. For enrolled macOS roles, the signed Supervisor client is the only authorized entry point for cross-session communication. A separate crew-router installation uses its own protocol and cannot retry these requests. Native protocol calls are private adapter operations, not an alternate regular-chat channel.
 
 ## 1. Tool contract conventions
 
-All mutating tool schemas use strict object validation with `additionalProperties: false`. Read-only status tools return bounded metadata by default. Domain failures are version-dependent MCP tool errors: `2024-11-05` and `2025-03-26` require `content` plus `isError`; `2025-06-18` requires `content`, `structuredContent.error.code`, and `isError`. Malformed requests, unknown tools, invalid framing, and schema violations are protocol errors.
+All mutating tool schemas use strict object validation with `additionalProperties: false`. Read-only status tools return bounded metadata by default. For domain errors, MCP versions `2024-11-05` and `2025-03-26` require `content` plus `isError`. Versions `2025-06-18` and `2025-11-25` require `content`, `structuredContent.error.code`, and `isError`. Malformed requests, unknown tools, invalid framing, and schema violations are protocol errors.
 
 Workspace-scoped privileged tools require exactly one workspace selector. A scoped MCP connection with a literal `INTERSTELLAR_WORKSPACE_KEY` can infer it. Any supplied workspace key must exactly match the scope. Unknown keys, zero selectors, two selectors, and cross-scope selectors return `workspaceScopeRejected` before side effects.
 
@@ -23,7 +23,7 @@ Session targets must already be known in the same workspace's verified registry.
 
 ## 2. Initial handshake
 
-Support normal MCP version negotiation for `2025-06-18`, `2025-03-26`, and `2024-11-05`. Additional versions require an explicit compatibility review.
+Support normal MCP version negotiation for `2025-11-25`, `2025-06-18`, `2025-03-26`, and `2024-11-05`. Additional versions require an explicit compatibility review.
 
 ```json
 {
@@ -55,7 +55,7 @@ For `2024-11-05` and `2025-03-26`, do not assume clients support `structuredCont
 }
 ```
 
-For `2025-06-18`, include the same legacy content and required parsed metadata:
+For `2025-06-18` and `2025-11-25`, include the same legacy content and required parsed metadata:
 
 ```json
 {
@@ -175,7 +175,7 @@ An exact duplicate returns the original receipt and `duplicate: true` without wr
 
 Limits are applied by workspace, not across all projects. Keep bounded priority reserve capacity so a routine backlog cannot reject an urgent correction.
 
-Do not expose raw `session/send` as a separate MCP tool. The route actor may translate it internally only after lifecycle and model-resolution checks.
+Do not expose raw `session/send` as a separate MCP tool. For a Desktop-backed route the service checks the recipient through the extension before sending. A delivered receipt records admission against a Desktop operation. Check the completed operation and reply separately. Never resubmit through another adapter.
 
 ## 5. `role_claim`
 

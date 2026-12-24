@@ -4,43 +4,50 @@
 
 # Interstellar for ZCode
 
-### A whole dev team in your coding sessions.
+### Run a ten-person development crew in ZCode
 
-**10 crew roles, 22 skills, 11 commands, ZCode-native hooks, and a message relay between sessions.**
+**The ZCode plugin provides 10 roles, 22 skills and 11 commands.**
 
-Give ZCode the people, the playbooks and the gatekeepers it needs to build, and stop crew chatter from stacking up as prompts.
+**Interstellar Supervisor is a separate, optional macOS-only app.**
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](plugins/interstellar-zcode/LICENSE.md)
 
 </div>
 
-## Start here
+## Choose how to work
 
-1. In the ZCode desktop app, open **Plugin Marketplace**, click **Add**, then **Add Plugin Marketplace**, and add this repository: `https://github.com/legioncodeinc/interstellar-zcode.git`. The catalog sits at the repository root, in `.claude-plugin/marketplace.json`.
-2. Under **Personal**, open `interstellar-zcode`, pick `interstellar-zcode`, and click **Install**. Expect version 0.2.1 and the Legion logo.
-3. The role guides load their working methods from skills in five other plugins, which need to stay installed and enabled: `wasp-nest-core`, `data-and-ai-tools`, `code-audit-tools`, `platform-and-release-tools` and `business-and-product-tools`, all from the `wasp-nest` marketplace. This plugin does not stand alone yet. [What was kept, and why](plugins/interstellar-zcode/README.md#what-was-kept-and-why) explains.
+| What you want | What you need | How it works |
+| --- | --- | --- |
+| Ask one role for help or lead a task with TARS | [ZCode plugin](plugins/interstellar-zcode/README.md) and its prerequisites | Type a role command in the current task. A command alone does not enroll a Supervisor crew. |
+| Run ten dedicated chats with live handoffs and recovery | Plugin and [Interstellar Supervisor](supervisor/README.md) on **macOS only** | Bind the project in the menu bar, start the crew and open any enrolled chat from the grid. |
+| Maintain an existing hook-based mailbox workflow | Separately configured [crew-router](.zcode/crew-router/README.md) | The recipient gets context on its next matching hook. This relay cannot take over a failed Supervisor send. |
 
-The crew's hooks need `node` on PATH. The message relay is optional and is not installed by the plugin; one command registers it, see [crew-router](.zcode/crew-router/README.md).
+**Linux and Windows** have no Supervisor release. For plugin use, start with the plugin prerequisites and check which commands and hooks your ZCode installation supports. End-to-end operation on those platforms remains unverified.
 
-A real plugin install from this repository has not been run yet. If a step looks different from what you see, [open an issue](https://github.com/legioncodeinc/interstellar-zcode/issues).
+## Install the plugin
 
-Open the repository you want to work on and type:
+1. In ZCode Desktop, choose **Plugin Marketplace → Add → Add Plugin Marketplace**. Enter `https://github.com/legioncodeinc/interstellar-zcode.git`.
+2. Under **Personal**, select **Interstellar Coding for ZCode** (`interstellar-zcode`) and click **Install**.
+3. Make sure ZCode can run `node` and that the [five companion plugins](plugins/interstellar-zcode/README.md#what-was-kept-and-why) are enabled. The marketplace installs the plugin only. Supervisor and crew-router have separate setup paths.
+4. Open a trusted project. In a new task, try a read-only question.
 
 ```text
-/interstellar Ship what you want built or managed
+/case Is this change too large for one pull request?
 ```
 
-The session becomes TARS and boots OWEL, MOON, CASE and KIPP. Nothing is built until you name an outcome. No role commits, pushes or deploys without your word.
+For a team assignment, use `/interstellar` followed by the outcome. TARS coordinates the work using the capabilities available in that task. Ask which roles are actually reachable before relying on cross-session delivery.
 
-`/doctor` sets the crew up on a machine and records a repository's project answers. Its script was adapted like everything else and has not been proven on ZCode yet. Its check for required plugins looks in a Claude Code folder, so expect a warning there.
+## Start a supervised crew on macOS
 
-## The problem this fixes
+You need a [configured Supervisor installation](supervisor/README.md#before-you-bind-a-workspace) and ZCode Desktop with the plugin's **Read and change sessions** permission. Once configured, everyday controls are available in the menu bar.
 
-The Interstellar Coding crew was written for Claude Code. On ZCode its skills and agents loaded, but its hooks never did: the hook file shipped with the Claude Code version names three events this host does not have. So role claims, session recovery and the ledger guard stayed off until someone wired them in by hand.
+1. Open your local project in ZCode. Let at least one task finish and keep ZCode open.
+2. Click the **orbit → Bind Workspace**. Choose your project and model. **Verify and Bind** sends one billable verification prompt.
+3. Select the project in the folder dropdown. Choose **Start Crew**. Each fresh role uses one billable welcome turn. Review the missing roles before confirming. Existing enrolled roles stay in place.
+4. Click **TARS** or another crew member to open the existing conversation without sending anything. Keep one chat open to follow activity in the sidebar.
+5. Once all ten roles are enrolled, **Test Crew → Run Test** sends ten billable messages, one to each role, ending with TARS. Check the completion dialog and recent handoffs.
 
-Cross-session messages had the same problem from the other side. A crew update sent to another session arrived as a new user prompt, and a busy session stacked them up.
-
-This repository fixes both for ZCode: a plugin that declares only the hooks this host supports, and a relay that delivers all inter-agent and inter-session traffic as context on the session's next event instead of as another prompt.
+If a role is unavailable or delivery is uncertain, use **gear → Workspace Status** and **Mailbox Status**. Check the target chat before considering another send. Never send the same work through a second channel. See the [menu bar guide](plugins/interstellar-zcode/README.md#interstellar-supervisor-on-macos) for status indicators and recovery.
 
 ## From request to reviewed code
 
@@ -63,7 +70,7 @@ flowchart TD
 
 One chip is one outcome, built as one pull request on its own branch. MURPH reviews the exact commit and answers PASS or FAIL. RANGER merges and deploys only inside the authority you recorded. Nothing here grants permission to commit, push or deploy.
 
-All communication between crew agents and sessions goes through the MCP relay, including decisions, blockers, checkpoints, gates and verdicts. Urgent STOP and correction traffic uses the priority `interruption` kind. MCP cannot preempt a running model turn: interruptions arrive on the target's next session or prompt hook.
+In a supervised task the signed client submits a handoff through MCP. ZCode Desktop starts the recipient’s turn and updates the chat and sidebar. A delivery receipt confirms admission. Check for a completed reply separately. Urgent corrections cannot preempt a running model turn or tool call.
 
 ## What to call
 
@@ -71,7 +78,7 @@ Each command makes the session that role. Type the short form.
 
 | Situation | Ask for | What happens |
 | --- | --- | --- |
-| Run the whole crew | [`/interstellar`](plugins/interstellar-zcode/commands/interstellar.md) | Boots OWEL, MOON, CASE and KIPP, spawns COOP build chips, routes work, and reports progress to OWEL's ledger. Writes no product code. |
+| Run the whole crew | [`/interstellar`](plugins/interstellar-zcode/commands/interstellar.md) | Coordinates work, checks existing roles and assigns tasks within the available tools and approvals. |
 | A feature ask or a bug | [`/kipp`](plugins/interstellar-zcode/commands/kipp.md) | Feature intake, PRDs and IRDs, number reservation and library invariants. Writes no product code. |
 | Is this plan worth it? | [`/case`](plugins/interstellar-zcode/commands/case.md) | One verdict line per question, sized to the stakes. Read-only. |
 | Why is this broken? | [`/lady`](plugins/interstellar-zcode/commands/lady.md) | Code audits, root cause on stuck problems, incident forensics and pre-merge due diligence. Reports findings, never fixes. |
@@ -81,9 +88,9 @@ Each command makes the session that role. Type the short form.
 | Gate a candidate | [`/murph`](plugins/interstellar-zcode/commands/murph.md) | Security, then Quality, on a candidate commit. Replies PASS or FAIL. |
 | Ship what passed | [`/ranger`](plugins/interstellar-zcode/commands/ranger.md) | The release queue: MURPH PASS on the exact head, merge, deploy within recorded authority, BRAND's verdict. |
 | Production broke | [`/brand`](plugins/interstellar-zcode/commands/brand.md) | Leads the incident to a verified close, keeps the incident record and verifies each deploy. |
-| Set up or re-check | [`/doctor`](plugins/interstellar-zcode/commands/doctor.md) | Sets the crew up on this machine and records the repository's project answers. |
+| Set up or re-check | [`/doctor`](plugins/interstellar-zcode/commands/doctor.md) | Checks setup and records project answers. See the [diagnostic limits](plugins/interstellar-zcode/README.md#diagnostic-limits). |
 
-A role claims its session when you type its command. The plugin's session-start hook is written to bring the role back on a later start, but that has not been proven on ZCode yet. After a restart or a compaction, type the command again to be sure.
+A plugin-only role claim belongs to the current session. A Supervisor enrollment also binds the workspace, role, session and identity. If a supervised chat loses its connection, check its binding before starting another task.
 
 ## The parts, in plain English
 
@@ -96,7 +103,8 @@ A role claims its session when you type its command. The plugin's session-start 
 | **Gate** | MURPH's review of an exact commit: Security first, then Quality, then PASS or FAIL. |
 | **Ledger** | OWEL's append-only record of what the crew decided and did. A hook denies direct edits to it. |
 | **Hook** | A check ZCode runs on session start, on each prompt, and before file edits. |
-| **Relay** | The crew-router: the required MCP path for all crew messages, delivered as context, not as prompts. |
+| **Supervisor** | The macOS app that manages enrolled roles, delivery, recovery and workspace status. |
+| **Relay** | The optional crew-router mailbox that delivers context on a later hook. |
 
 A role's guide is the skill `crew-<role>` and its agent is `crew-<role>`. KIPP's, for example, are the skill `crew-kipp` and the agent `crew-kipp`.
 
@@ -106,24 +114,13 @@ A role's guide is the skill `crew-<role>` and its agent is `crew-<role>`. KIPP's
 | --- | --- | ---: | ---: | ---: | --- |
 | [interstellar-zcode](plugins/interstellar-zcode/README.md) | 0.2.1 | 22 | 10 | 11 | The crew for ZCode: the roles, the crew protocol, the commands, and hooks that name only the events this host has. |
 | [crew-router](.zcode/crew-router/README.md) | 1.2.0 | | | | A bounded stdio MCP relay with route and keepalive tools. Node built-ins, no dependencies, with its own test suite. |
-| [Supervisor](supervisor/README.md) | 0.1.0 | | | | A Go runtime for isolated workspaces, session recovery, crew mail, operator controls, and local status surfaces. |
+| [Supervisor](supervisor/README.md) | 0.1.0 | | | | macOS-only Go service and menu bar app for live crew chats and recovery. |
 
-The [catalog](.claude-plugin/marketplace.json) at the repository root exposes the plugin as its own marketplace, `interstellar-zcode`. The crew files are adapted from the Interstellar Coding plugin, version 3.2.0: renamed and reworded, with nothing else changed. Exactly what that means, and what was left out, is in the [plugin's README](plugins/interstellar-zcode/README.md).
+The [catalog](.claude-plugin/marketplace.json) lists the plugin. The [Supervisor contributor guide](supervisor/README.md#develop-locally) covers local builds. Building the binary alone leaves the Desktop integration unconfigured.
 
-## Install Supervisor from source
+## What we verified
 
-Supervisor is a separate Go component, not an additional ZCode plugin. It requires Go 1.25 or later and is currently tested with Go 1.27.4. The native tray, launchd, packaging, and macOS IPC paths target macOS.
-
-```bash
-git clone https://github.com/legioncodeinc/interstellar-zcode.git
-cd interstellar-zcode/supervisor
-GOTOOLCHAIN=local go install ./cmd/supervisor
-supervisor version
-```
-
-Go installs the executable into `GOBIN`, or into `$(go env GOPATH)/bin` when `GOBIN` is unset. Add that directory to your `PATH` if `supervisor` is not found. The version command should print `0.1.0`.
-
-This produces an unsigned local executable. It does not create a signed or notarized application, activate a launchd service, attach to ZCode Desktop, or contact a model provider. See the [Supervisor guide](supervisor/README.md) for architecture, local verification, packaging, and current acceptance boundaries.
+On an Apple silicon Mac, a [ten-role test](library/knowledge/private/supervisor/08-delivery-and-acceptance.md#macos-development-evidence) completed ten handoffs and ten replies. The open chat and sidebar updated without switching tasks or restarting ZCode. This was a local development build. Check the [package guide](supervisor/packaging/README.md) before distributing a build.
 
 ## Learn and build on it
 

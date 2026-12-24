@@ -11,6 +11,10 @@ Server-verified workspace, session, role, generation principals and their access
 
 Same-user filesystem or IPC credentials identify the operating-system user, not a crew principal. They cannot prove that a caller belongs to workspace A rather than workspace B. Every privileged supervisor operation therefore requires a server-verified principal bound to a host-observed workspace, native session, role, and current claim generation.
 
+## Authorization in the current macOS app
+
+ZCode's `sessions.write` permission allows the Desktop extension to request session actions. It supplies no crew principal. A command claim, an open chat, the OS name and the Connected indicator are each insufficient to authorize a route. Check the workspace, current owned role, exact session and generation. If the signed operation fails, stop without changing channels. The plugin requests no `sessions.fullAccess` permission.
+
 ## 1. Security objective
 
 A second client on the same account must not be able to:
@@ -229,7 +233,7 @@ Tool authorization is explicit:
 | `event_list` | Returns only the authenticated workspace's allowed metadata. Session details are limited to coordination scope and contain no arbitrary bodies. |
 | `mailbox_status` | Returns only the authenticated workspace's queue counters. No cross-workspace queue totals are exposed to agent callers. |
 | `mailbox_read` | Default recipient only: effective session and role must match the addressed recipient. TARS gets no exception; it may read a body only when TARS or its exact session is that addressed recipient, with current-generation and workspace checks. Any other body fails with `mailboxConsumerRejected` before reading content. |
-| crew-child delegation | TARS may delegate normal roles only in its current workspace and claim generation. BRAND may delegate COOP only for an incident it currently leads in the same workspace with an open incident ID, current claim generation, and exact fix-chip binding verified by the supervisor. It has no other delegation scope and no general crew-spawning authority.
+| crew-child delegation | TARS may delegate normal roles only in its current workspace and claim generation. BRAND may delegate COOP only for an incident it currently leads in the same workspace with an open incident ID, current claim generation, and exact fix-chip binding verified by the supervisor. It has no other delegation scope and no general crew-spawning authority. |
 | service or registration mutations | Never normal crew calls. They go through explicit setup or operator UI, not a TARS or BRAND signature alone. |
 
 The signature authenticates the caller, not the authority of the requested product action. Existing role policy still decides external effects, merges, deploys, credentials, spending, and owner gates.

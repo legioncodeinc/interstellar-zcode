@@ -11,6 +11,8 @@ Native connection handshakes, lifecycle recovery, event evidence, and standard E
 
 This chapter is the implementable protocol contract for the supervisor-to-ZCode boundary. It distinguishes native ZCode Protocol framing from crew-facing MCP JSON-RPC.
 
+**Interactive Desktop path on macOS.** The native protocol below supports discovery, recovery, history verification and isolated protocol exercises. The extension performs visible session creation, navigation and sending. Use its operation identity to verify completion and check list and conversation events separately. A changed native event cursor does not refresh an open Desktop chat.
+
 ## 1. Two separate codecs
 
 Crew-facing MCP uses standard JSON-RPC 2.0 over stdio. Native `zcode app-server` uses newline-delimited protocol objects that are not JSON-RPC 2.0.
@@ -269,7 +271,6 @@ If runtime is not ready, return `runtimeNotReady` and recover with `ensureReady`
 The `result` key contains the observed event-array payload described below. Each sampled event inside that array had the seven fields shown. `payload` is variable native JSON, not a stable public authorization schema.
 
 ### Ordering and identity
-### Ordering and identity
 
 - `eventId` is the native event identity for deduplication. It is not an input ID for supervisor-send correlation.
 - `seq` increases in native delivery order, but is not interchangeable with lifecycle generation, lifecycle revision, actor sequence, or another connection's sequence.
@@ -329,6 +330,8 @@ Lightweight state reads and runtime materialization require different budgets:
 The 250 ms read cap is not a cap for `ensureReady`. Do not close a process as soon as a prompt is accepted. Either await the matching completion state or perform an explicit documented handoff with reconciliation after disconnect.
 
 ## 8. Verified work-send envelope
+
+The following example describes the native protocol. For an enrolled Desktop chat, use the [Desktop extension path](02-architecture-and-desktop.md#4-desktop-ownership-and-interaction). Never use this example to replay an uncertain delivery.
 
 The successful tagged integration send used this shape:
 

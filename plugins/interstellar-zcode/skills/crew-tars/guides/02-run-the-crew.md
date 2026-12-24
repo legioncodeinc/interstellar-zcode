@@ -4,6 +4,8 @@ Roster, ownership and authority are in [the crew contract](../../crew-protocol/r
 
 ## Boot order
 
+Check enrollment before using this table. On macOS a supervised crew can already have all ten conversations. Treat the sequence as the order for briefing existing roles. An idle, disconnected or unverified role is never a reason to spawn a duplicate. The operator can resume incomplete enrollment from **Start Crew**.
+
 | Step | Role | Why this position |
 |---|---|---|
 | 1 | OWEL | The ledger must be live before anything worth recording happens |
@@ -61,12 +63,12 @@ MOON pauses or terminates only after its preservation steps; it never spawns. TA
 
 ## Fallback when chip tools are missing
 
-Outside the Claude Code desktop app the chip and session tools do not load. Then:
+This fallback applies only to a plugin-only task with no existing supervised crew. Check actual host capabilities and owner authorization. If `Agent` is unavailable, report that limitation and leave unassigned work pending. Never switch to this workflow after a Supervisor failure.
 
 - Run each crew member as a top-level subagent with the `Agent` tool, using the role's crew member (`crew-<role>`).
 - Subagents cannot spawn subagents. There are no nested spawns, so in this mode TARS spawns everything, BRAND's fix chips included: a BRAND subagent returns the fix-chip brief and TARS starts it.
-- A crew member's final report is the `Agent` tool's return value. Any communication relayed between agents or sessions uses `interstellar-supervisor`, never `SendMessage` or direct chat.
-- Say this to the owner truthfully in one line: the crew is running as subagents of one session, not as separate desktop sessions; the owner cannot talk to each role directly; and any tick or CI watch is self-tracked unless a scheduler was actually configured and verified.
+- Check [the messaging contract](../../crew-protocol/references/REFERENCE.md#messages) before routing. In an enrolled macOS task, check the signed roster and reuse the existing crew. A plugin-only task cannot assume Supervisor is present. A subagent returns its report through `Agent`. Never substitute direct chat for MCP.
+- If actually running subagents, say they share a session. Verify any configured scheduler before claiming a tick or CI watch is active. An enrolled ZCode crew has separate conversations accessible from the macOS menu bar.
 
 ## Limits
 

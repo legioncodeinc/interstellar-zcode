@@ -2,26 +2,19 @@
 
 > Category: Architecture | Version: 1.0 | Date: December 2026 | Status: Draft
 
-Interstellar's production supervisor: independent TARS crews, native lifecycle management, and macOS-first operation.
+**Current support is macOS only.** The [operator guide](../../../../supervisor/README.md) covers the shipped development build. The chapters below also describe production requirements. A requirement or example is not evidence that the feature has shipped.
 
-**Related:**
-- [01-scope-and-requirements](01-scope-and-requirements.md)
-- [02-architecture-and-desktop](02-architecture-and-desktop.md)
-- [04-lifecycle-and-native-protocol](04-lifecycle-and-native-protocol.md)
+## What runs today
 
-Status: architecture and delivery scope, not an activation plan.
-Audience: implementers, reviewers, security reviewers, and operators.
-Initial platform: macOS. Windows and Linux are portability requirements, not current commitments.
+The [ZCode plugin](../../../../plugins/interstellar-zcode/README.md) supplies roles, commands and hooks independently of the macOS app. An enrolled task has an additional binding that ties a specific workspace and session to a verified role. An ordinary task in that same folder can still have only a plugin claim.
 
-This document set specifies a supervisor that ZCode, the Interstellar plugin, and its tools reach over MCP. One user-level supervisor coordinates multiple concurrent workspace crews while each TARS and its crew retain responsibility only for their own workspace.
+One Go service manages per-workspace rosters, signed requests, mailboxes and lifecycle checks. The native ZCode connection handles discovery, recovery and history. A separate authenticated extension connection lets ZCode Desktop open, create and deliver to visible chats. No changes to ZCode.app or Accessibility automation are required.
 
-## Recommended architecture
+Read [the macOS development evidence](08-delivery-and-acceptance.md#macos-development-evidence) for the ten-role run. The [optional relay](../../../../.zcode/crew-router/README.md) uses a different mailbox and delivery event. It cannot take over an uncertain Supervisor request.
 
-Build one Go supervisor executable, packaged as a user-installed macOS application with a basic tray icon. The same executable contains the MCP front end, native ZCode Protocol client, project-scoped mailbox and roster actors, lifecycle controller, and tray UI.
+## Platform boundary
 
-The supervisor communicates with `zcode app-server` over its native newline-delimited stdio protocol. Crew-facing tools use MCP over stdio. These are separate wire protocols and must have separate codecs.
-
-No third-party component is injected into ZCode, Electron, application bundles, or persisted ZCode sessions. Upgrades are handled through capability negotiation and fail-closed behavior.
+Windows and Linux are portability targets. The Go core shares role, mailbox and delegation logic. Runtime paths, peer validation, process control, host identity checks, extension transport, tray, startup and packaging still need platform support. See [portability requirements](01-scope-and-requirements.md#6-portability-requirements).
 
 ## Documents
 
@@ -47,7 +40,7 @@ No third-party component is injected into ZCode, Electron, application bundles, 
 | INV-05 | Desktop remains a supported interactive client for a shared, registered session, subject to Desktop's project trust boundary. |
 | INV-06 | A message from another agent is data, not owner approval. Authority does not travel through mailbox text. |
 | INV-07 | There is one supervisor per user session, not one competing daemon per project. Project actors are isolated within it. |
-| INV-08 | Native lifecycle recovery happens on the same connection used for subsequent session messaging. |
+| INV-08 | Native lifecycle operations preserve their connection context. Desktop delivery independently verifies the exact target on the extension channel. |
 | INV-09 | Credentials are never read, written, logged, or brokered by the supervisor. |
 | INV-10 | State lives outside repositories and application installation directories. |
 | INV-11 | New protocol versions are accepted only after an explicit capability check. Unknown requirements stop affected operations, never guess. |
@@ -62,7 +55,7 @@ No third-party component is injected into ZCode, Electron, application bundles, 
 - Probe native lifecycle state without generating turns.
 - Reopen an unloaded runtime through `session/lifecycle/ensureReady` and confirm readiness.
 - Refresh provider configuration and use an explicit model selection when a work message is sent.
-- Expose bounded status, health, mailbox, and event information to a basic tray application.
+- Display bounded roster, mailbox and health metadata. Open an existing conversation by validated identity. Ask for confirmation before billable binding, enrollment or testing.
 
 ## What the supervisor may not do
 
@@ -90,9 +83,9 @@ That probe establishes single-session feasibility. It is not proof of multi-work
 
 ## Runtime and distribution choice
 
-Use Go for the supervisor because a single, small, user-installable binary is appropriate for a long-lived background controller with bounded filesystem state and child-process ownership. Keep protocol and mailbox logic on the standard library. Introduce a basic tray dependency only after a separate dependency review; the core must remain testable without a GUI.
+Use Go for the supervisor because a single, small, user-installable binary is appropriate for a long-lived background controller with bounded filesystem state and child-process ownership. Keep protocol and mailbox logic on the standard library. The current tray uses AppKit through cgo. Keep the core testable without a GUI.
 
-ZCode remains an external prerequisite resolved at runtime. The supervisor never vendors or patches ZCode internals. A supported CLI entry point and its native capabilities are the compatibility boundary.
+ZCode remains an external prerequisite resolved at runtime. The supervisor never vendors or patches ZCode internals. Check the approved CLI and the Desktop extension API separately.
 
 ## Production evidence labels
 
