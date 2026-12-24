@@ -1,6 +1,10 @@
 # crew-router
 
-A bounded stdio MCP relay for the Interstellar Coding crew on this machine. It carries ALL inter-agent and inter-session communication through exact-target per-chip filesystem mailboxes delivered by ZCode's existing `SessionStart` and `UserPromptSubmit` `additionalContext` hooks. Regular chat, `SendMessage`, `SendToSession` and direct prompts are not fallback channels. This is host-context delivery only: it is not a claim of any new system-role push capability.
+Use this separately registered Node.js MCP relay for a crew already configured for hook-based delivery. It writes a message to the exact recipient’s local mailbox. ZCode presents it as `additionalContext` at the next matching `SessionStart` or `UserPromptSubmit` event. An idle chat can stay idle until that event occurs.
+
+For live Desktop handoffs and a clickable roster, see [Supervisor for macOS](../../supervisor/README.md). The plugin marketplace does not install this relay. Linux and Windows operation of the relay has not been validated here.
+
+**Keep one route per task.** Enrolled Supervisor tasks use their signed client. Never replay an uncertain or rejected handoff through this relay, regular chat, `SendMessage`, `SendToSession` or direct prompts. The activation and keep-alive instructions below apply only to crew-router.
 
 ## What it does
 

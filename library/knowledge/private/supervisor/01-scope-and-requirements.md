@@ -11,9 +11,9 @@ Production goals, operating defaults, non-goals, and compatibility requirements 
 
 ## 1. Production goal
 
-Allow a user to run independent Interstellar crews in multiple ZCode workspaces at the same time. Opening `/interstellar` in a workspace starts TARS there. TARS spawns and directs its crew there, with the supervisor providing shared local infrastructure without creating a second authority plane.
+Run independent crews in trusted ZCode workspaces. In a regular task, `/interstellar` selects TARS. To establish a supervised crew on macOS, verify the workspace and use **Start Crew**. An ordinary plugin claim alone grants no signed role authority.
 
-The user can interact with those sessions through ZCode Desktop while the supervisor performs lifecycle recovery, mailbox delivery, roster management, and basic status reporting without model turns.
+Routine status and lifecycle recovery use no model turns. Workspace verification, fresh welcome turns, crew tests and delivered work can use a provider. The following table describes the production acceptance targets. See [recorded evidence](08-delivery-and-acceptance.md#macos-development-evidence) for actual coverage.
 
 ## 2. Must-have behavior
 
@@ -72,7 +72,9 @@ A claimed role can be in states `starting`, `owned`, `unloaded`, `ready`, `stopp
 
 ## 6. Portability requirements
 
-The architecture must make the following platform-specific instead of embedding macOS assumptions in the core:
+Supervisor currently runs only on macOS. An AMD64 cross-build of the Go command succeeded for Linux, where local clients are still rejected by the non-Darwin peer checks. The Windows build stops on Unix-specific executable ownership and process checks. Both platforms need user isolation, host verification, Desktop session integration and native user-interface tests before support can be claimed.
+
+Keep the following responsibilities platform-specific.
 
 - Home, configuration, state, and log directory discovery.
 - Process spawning, cancellation, process-group handling, and executable lookup.

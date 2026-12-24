@@ -13,7 +13,7 @@ Larger features should have a PRD under `library/requirements/`, and issue inves
 
 ## Set up the tools
 
-The base repository uses Node.js for the crew router and its tests. Supervisor is a Go module targeting `go 1.25`. Local verification uses Go `1.27.4`, and the candidate CI workflow selects that version; hosted GitHub Actions execution remains NOT RUN. macOS is required for the current tray, native package, and launchd paths. Other desktop platforms are not presented as supported yet.
+Node.js runs the plugin hooks, extension tests and optional crew-router. Supervisor requires macOS for supported operation. Its Go module targets 1.25 and CI selects Go 1.27.4. A Linux or Windows cross-build can identify portability issues but cannot qualify a platform.
 
 Use the Node and Go versions already present in the project or documented in CI. Do not enter credentials, activate services, install system components, or modify global configuration to make a test pass.
 
@@ -54,6 +54,18 @@ gitleaks detect --source . --config .github/gitleaks-ci.toml --no-banner --redac
 Check YAML and repository documentation syntax with existing tools. Do not install a linter or dependency solely for this step. If a required runner is unavailable, mark that check NOT RUN and explain the gap instead of silently skipping it.
 
 UI changes need responsive and platform evidence appropriate to the surface. Keep macOS-specific proof separate from headless Go tests and other-host assumptions.
+
+## Plugin and crew documentation
+
+Keep the [plugin](plugins/interstellar-zcode/README.md), [macOS-only Supervisor](supervisor/README.md) and [optional crew-router](.zcode/crew-router/README.md) distinct. State which mode a procedure requires, what it costs in model turns and how to check the outcome. For platform claims distinguish a build, a working local connection and a live Desktop run.
+
+Role Markdown is also runtime input. After editing commands, role guides or the shared protocol, run these checks from the repository root with Node.js available.
+
+```sh
+node --test plugins/interstellar-zcode/scripts/*.test.mjs plugins/interstellar-zcode/hooks/lib/role-packet.test.mjs
+```
+
+Check relative links, heading anchors, tables and code fences in the changed documents. Keep historical test results tied to their original revision. A source change leaves installed plugin caches and running crews untouched.
 
 ## Keep public evidence safe
 

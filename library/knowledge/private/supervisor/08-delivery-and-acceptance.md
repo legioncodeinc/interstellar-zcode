@@ -9,30 +9,47 @@ Implementation ownership, phased releases, and proof-oriented acceptance coverag
 - [07-security-concurrency-and-operations](07-security-concurrency-and-operations.md)
 - [10-operator-enrollment-proof-and-reconciliation](10-operator-enrollment-proof-and-reconciliation.md)
 
+## macOS development evidence
+
+[PR #8](https://github.com/legioncodeinc/interstellar-zcode/pull/8) merged the tested source revision `6e1455a`. The December 24, 2026 exercise covered one isolated crew in ZCode Desktop on a locally development-signed Apple silicon build. Local transcripts, identity files and installation receipts remain outside source control.
+
+| Observation | Result |
+| --- | --- |
+| Enrollment | Ten distinct owned roles with nine child delegations. Resuming KIPP reused the existing enrollment. |
+| Installed instructions | All ten roles returned evidence for the role, guides, shared contract and loadout sections. This verifies reference availability only. |
+| Menu bar | The operator opened TARS, CASE and KIPP without prompting. All ten role mappings matched the roster. Other buttons were not individually exercised live. |
+| Desktop events | An earlier run missed two conversation observations. Releasing subscriptions after confirmation yielded ten conversation changes and ten sidebar changes on the final run. |
+| Final test | Ten signed deliveries, ten mailbox reads and ten linked completed replies in 37.7 seconds. The operator observed the final TARS reply, sidebar updates and moving orbit without switching or restarting. |
+| Queue | Zero pending or dead-letter messages after the run. |
+
+The test advanced one signed handoff at a time through TARS, KIPP, CASE, LADY, MOON, OWEL, COOP, MURPH, RANGER and BRAND, then returned to TARS. It exercised delivery and replies, without executing a production assignment.
+
+**Still unverified** are fresh marketplace provisioning, live operation on Intel Macs, Linux and Windows, unattended production workloads and distribution notarization. The requirements below retain their own acceptance criteria. A later documentation edit does not extend this observed result to changed role instructions.
+
 ## 1. Suggested production ownership
 
-Use a separate public source module for the supervisor, for example `github.com/legioncodeinc/interstellar-supervisor`, without requiring a particular checkout path. Relocating it into a library or monorepo later must not change persisted identities or MCP registration.
+The Go module `github.com/legioncodeinc/interstellar-supervisor` lives under [supervisor/](../../../../supervisor/README.md) in this repository. Persisted identities and MCP registration must remain independent of checkout location.
 
-Suggested package ownership:
+Current package ownership in the [Supervisor module](../../../../supervisor/README.md#architecture) follows this split.
 
 | Package | Responsibility |
 | --- | --- |
 | `cmd/supervisor` | Entry-point selection, exit codes, shutdown handling, version reporting. |
 | `internal/core` | Single-instance coordination, routing, immutable status snapshots, scheduler. |
 | `internal/workspace` | Project binding, role claims, mailbox actor, generation fences. |
-| `internal/session` | Native connection generation, per-session send serialization, reconciliation. |
+| `internal/runtime` | Claim verification, routing, delivery evidence and native lifecycle management. |
 | `internal/nativeprotocol` | Strict native codec, call correlation, host-request handlers, typed operations. |
 | `internal/mcp` | Crew-facing JSON-RPC tools, schemas, bounded results, MCP lifecycle. |
 | `internal/store` | Atomic state, locks, mailbox durability, health, event rotation, migration validation. |
 | `internal/setup` | Interactive registration, seed receipts, configuration application, capability diagnostics. |
 | `internal/ipc` | Same-user local transport and frontend forwarding, isolated per operating system. |
-| `internal/tray` | Basic macOS status presentation from immutable snapshots. |
-| `internal/migrate` | Read-only legacy inventory, backups, dry-run mapping, comparison receipts. |
-| `internal/buildinfo` | Reproducible version, protocol baseline, build and release metadata. |
+| `internal/tray` | Native AppKit popover, orbit animation, operator actions and immutable snapshots. |
+| `internal/operator` | Read-only legacy inventory, backups, dry-run mapping, comparison receipts. |
+| `packaging` | Release metadata, reproducible bundles, archive and package verification. |
 
 Do not let tray types leak into the core. The non-GUI core and integration tests must run headlessly with fake native host adapters and fake clock sources.
 
-Keep the first implementation on the Go standard library. Choose and pin a minimal tray dependency through a separate review rather than embedding a full desktop framework for a status icon. No application or ZCode internal package is a dependency.
+The native tray uses AppKit through cgo. The Desktop extension lives in [the plugin](../../../../plugins/interstellar-zcode/scripts/desktop-extension.mjs) and uses the host session API. Keep ZCode internals outside the Go dependency graph.
 
 ## 2. Delivery phases
 

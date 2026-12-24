@@ -18,10 +18,12 @@ macOS uses per-user locations by default:
 | Purpose | Location template |
 | --- | --- |
 | Application bundle | `${USER_HOME}/Applications/Interstellar Supervisor.app/` |
-| Executable | `${APP_BUNDLE}/Contents/MacOS/supervisor` |
+| Executable | `${APP_BUNDLE}/Contents/MacOS/interstellar-supervisor` |
 | Supervisor configuration | `${USER_HOME}/Library/Application Support/Interstellar Supervisor/config.json` |
 | Mutable state | `${USER_HOME}/Library/Application Support/Interstellar Supervisor/state/` |
 | Local IPC socket | `${STATE_ROOT}/control/supervisor.sock` |
+| Desktop extension socket | `${STATE_ROOT}/control/ui.sock` |
+| ZCode package approval | `${USER_HOME}/Library/Application Support/Interstellar Supervisor/approval/` |
 | Project bindings | `${STATE_ROOT}/projects/<workspace-key>/binding.json` |
 | Role claims | `${STATE_ROOT}/projects/<workspace-key>/roster.json` |
 | Mailbox entries | `${STATE_ROOT}/projects/<workspace-key>/mailboxes/<session-id>/<message-id>.json` |
@@ -39,7 +41,7 @@ Future platform adapters should map the same logical roles to:
 - Windows: `%LOCALAPPDATA%\Interstellar Supervisor\` for configuration and state, `%LOCALAPPDATA%\Interstellar Supervisor\Logs\` for logs.
 - Linux: `${XDG_CONFIG_HOME:-~/.config}/interstellar-supervisor/`, `${XDG_STATE_HOME:-~/.local/state}/interstellar-supervisor/`, and the platform service manager selected by the operator.
 
-Those locations are portability guidance only. They are not validated setup instructions for an initial macOS release.
+Those locations are design proposals. Only macOS has a supported installation path.
 
 ## 2. Workspace identity
 
@@ -381,7 +383,7 @@ ZCode MCP registration uses `env`, not `environment`, and `type`, not `remote`, 
 
 ## 9. Lifecycle hook registration
 
-ZCode hooks use supported events only. Initial integration needs `SessionStart` and `UserPromptSubmit` for role claims, workspace binding, and mailbox context. Add no unsupported `Notification`, `SessionEnd`, or prompt hook on macOS.
+The plugin registers four reference sections on both `SessionStart` and `UserPromptSubmit`, plus the `PreToolUse` ledger guard. These hooks recognize existing membership. **Bind Workspace** and **Start Crew** handle supervised setup separately. Add no unsupported `Notification`, `SessionEnd`, or prompt hook on macOS.
 
 The user-config forms live under `hooks.events`; plugin hooks use the plugin manifest's hook shape. Both entries below include event names and command timeouts. ZCode hook entries have no `env` field, so the precomputed namespace travels in the command string. The `${CLAUDE_PLUGIN_ROOT}` token is expanded by the host; never replace it with a checkout-specific path.
 

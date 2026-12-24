@@ -2,7 +2,7 @@
 
 > Category: Architecture | Version: 1.0 | Date: December 2026 | Status: Draft
 
-Supervisor processes, per-workspace actors, Desktop interaction, and the basic macOS tray boundary.
+Supervisor processes, workspace isolation, ZCode Desktop and the macOS menu bar.
 
 **Related:**
 - [01-scope-and-requirements](01-scope-and-requirements.md)
@@ -42,13 +42,13 @@ A workspace actor owns only its binding, claims, mailbox metadata, and native co
 
 ## 2. Single-binary process structure
 
-The installed executable provides these entry points:
+In the examples, `supervisor` stands for the installed `interstellar-supervisor` executable. Launching the app without arguments selects `run --tray`.
 
 | Command | Purpose |
 | --- | --- |
 | `supervisor run` | Start or attach to the per-user core and, when enabled, the tray icon. |
 | `supervisor mcp` | Serve one crew-facing stdio MCP connection and forward requests to the core through a local per-user IPC endpoint. |
-| `supervisor setup` | Interactively discover, confirm, seed, and validate a workspace binding. Never changes settings silently. |
+| `supervisor setup` | Preview or apply a binding with explicit arguments. The interactive flow is **Bind Workspace** in the macOS app. |
 | `supervisor status` | Print a bounded metadata-only machine-readable status snapshot. |
 | `supervisor diagnose` | Run a non-model protocol, filesystem, and configuration self-check with structured output. |
 | `supervisor migrate` | Import legacy router state only after an explicit archive backup and migration plan. |
@@ -94,20 +94,15 @@ The core can be started explicitly or by an existing locally enabled service. An
 
 ## 4. Desktop ownership and interaction
 
-Default operation uses shared Desktop-owned interactive sessions, not headless replacement workers.
-
-The desired state is:
+An authorized handoff passes through the signed MCP client, the workspace mailbox and the authenticated Desktop extension. The extension validates the local session reference, asks Desktop to admit the operation and observes task-list and conversation events. Native history alone cannot prove that the open window updated.
 
 ```text
-                      ZCode Desktop
-                    user reads and replies
-                             |
-                        shared session ID
-                             |
-                +------------+-------------+
-                |                          |
-         Supervisor connection       Other trusted client
+Role → signed MCP request → Supervisor → Desktop extension → existing conversation
+                               │
+                               └─ approved ZCode app-server → lifecycle and history
 ```
+
+The two connections share a verified workspace and task identity. They serve different operations. Never retry a rejected or ambiguous Desktop write through the native connection.
 
 Desktop project access is a prerequisite, not an optional implementation detail. A session visible through a native registry is not automatically eligible for `OpenSession`. If Desktop does not trust the project, the supervisor must report `desktopProjectUnavailable` and avoid claiming interactive compatibility.
 
@@ -153,7 +148,7 @@ If a target is already active on another trusted client, the actor observes that
 
 ## 7. Role and crew activation
 
-On `/interstellar`, the workspace's existing plugin activation starts that workspace's TARS. Activation creates or reconciles a TARS claim only after the local hook has established a real session ID and workspace binding.
+A typed `/interstellar` command establishes a plugin role. In the macOS menu bar, **Start Crew** enrolls missing roles after confirmation. It reuses owned sessions, establishes TARS authority and requests a separate delegation for each child. Enrollment does not authorize role work.
 
 TARS may spawn its normal roles only within that same binding. Every spawn request carries the workspace key resolved by the supervisor, not a path or session ID supplied by another workspace. BRAND's incident-scoped COOP exception retains its existing authority contract.
 
@@ -168,24 +163,11 @@ Activation and delegation use the signed-principal model in [Authentication and 
 
 ## 8. Tray application boundary
 
-The tray is a metadata consumer, not an agent interface. It uses the same local immutable snapshots as the CLI status command. Its simplest useful form is:
+The AppKit popover projects bounded status from the service, roster, session health and two most recent confirmed handoffs. The selected workspace scopes counts, the crew grid and navigation. **Pause Recovery** applies across workspaces. The gear keeps summary, workspace, mailbox, connection and quit actions available.
 
-```text
-Supervisor: Healthy
-Projects: 2 active
-Sessions: 6 ready, 1 recovering
-Priority mail: 1 pending
+Clicking a role checks the current binding, unique owned claim, saved role identity and generation before calling `openSession`. A stale or ambiguous match stops the action. Opening a role sends no prompt. Binding, enrollment and the optional ten-role test have separate confirmations because they can incur model charges.
 
-Workspace A: Healthy
-Workspace B: Recovering
-
-[Workspace status...] [Mailbox status...] [Logs...]
-[Check connections] [Pause lifecycle recovery] [Quit supervisor]
-```
-
-Restarting or quitting the supervisor must not delete sessions, drop messages, change role authority, or stop user work in Desktop.
-
-More advanced controls are outside the initial tray scope. No merge, deploy, release, credential, or model-generation control belongs in a basic status menu.
+Quitting Supervisor preserves ZCode sessions and persisted role state. The tray grants no merge or deploy authority. See [tray operations](07-security-concurrency-and-operations.md#10-tray-and-status-operations).
 
 ## 9. Upgrade behavior
 

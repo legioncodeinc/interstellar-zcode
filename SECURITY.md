@@ -25,6 +25,7 @@ Redact proof before sharing it. Never include an actual token, private key, cook
 The maintained trust boundaries include:
 
 - Workspace, roster, principal, delegation, incident, and revocation isolation.
+- The macOS Supervisor’s private Desktop extension connection, session permission checks and navigation to the exact enrolled task. Identify whether the report concerns an enrolled task, an ordinary plugin task or the separately configured crew-router.
 - MCP request schemas, message delivery, native framing, and callback refusals.
 - Operator authentication, file permissions, symlinks, traversal, exports, and migration destinations.
 - Native process approval, package identity, signing verification boundaries, and update policy.

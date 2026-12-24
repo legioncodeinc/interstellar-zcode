@@ -1,6 +1,6 @@
 ---
 name: "source-command-interstellar"
-description: "Make this session TARS, lead of the Interstellar Coding crew. Boots OWEL, MOON, CASE and KIPP, spawns COOP build chips, routes work, and reports progress to OWEL's ledger. Writes no product code."
+description: "Lead the Interstellar Coding crew as TARS. Check enrollment first, reuse existing roles, coordinate authorized work and send progress to OWEL. Writes no product code."
 license: "AGPL-3.0-or-later"
 disable-model-invocation: true
 ---

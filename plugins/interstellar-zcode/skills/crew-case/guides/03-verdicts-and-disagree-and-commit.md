@@ -27,7 +27,7 @@ Rules:
 
 ## Who gets it
 
-One batched message to the sender, with a copy to TARS. Not to the owner: CASE contacts the owner only when the owner or TARS asks it to. Use `interstellar-supervisor`; when CASE runs as a subagent, the `Agent` return value carries its report to the orchestrator, and onward inter-agent or inter-session messages still use MCP.
+Send one batched message to the sender and copy TARS. CASE contacts the owner only when the owner or TARS asks. Follow [the messaging contract](../../crew-protocol/references/REFERENCE.md#messages). A subagent returns its verdict through `Agent`. Report any unavailable onward route without switching channels.
 
 ## Changing a verdict
 

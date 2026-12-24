@@ -9,7 +9,7 @@ Installation, workspace seeding, launchd setup, legacy migration, upgrades, and 
 - [07-security-concurrency-and-operations](07-security-concurrency-and-operations.md)
 - [08-delivery-and-acceptance](08-delivery-and-acceptance.md)
 
-All commands are documentation templates. Setup resolves placeholders through platform discovery. Do not paste a developer's local path into public configuration or examples.
+**macOS only.** For an already provisioned installation, follow the [menu bar guide](../../../../plugins/interstellar-zcode/README.md#interstellar-supervisor-on-macos). Below, `supervisor` denotes the installed `interstellar-supervisor` binary. Examples with placeholders are templates for operators. Keep machine-specific paths and state out of version control.
 
 ## 1. Prerequisites
 
@@ -18,9 +18,9 @@ For the initial production release:
 - A ZCode version whose `app-server` supports the required native lifecycle capabilities.
 - ZCode Desktop with the intended project opened and trusted through its normal user flow.
 - The Interstellar plugin installed from its repository marketplace under its existing identity.
-- A supported macOS release selected during packaging review. The core should avoid OS-specific features beyond the tray and process adapter.
+- The macOS app bundle. The current minimum in the release metadata is macOS 13.0. See [packaging](../../../../supervisor/packaging/README.md) for targets and test limits.
 - No administrator privileges. Install for one user, not system-wide.
-- No additional Node installation required from end users beyond the runtime supplied by the existing ZCode installation.
+- A working `node` command in the ZCode hook environment and the companion plugins. The Desktop extension needs `sessions.write` for supervised session actions.
 
 Go is a build-time requirement only. A produced supervisor application must not require a Go toolchain at runtime.
 
@@ -43,24 +43,14 @@ Record hashes of the bundle and installer in release evidence. Dependency additi
 
 ## 3. First-run initialization
 
-```bash
-<SUPERVISOR_BINARY> setup --state-root <STATE_ROOT>
-```
+The build pipeline produces an app bundle. Provisioning the per-user service, ZCode package approval and plugin integration is a separate operator action. Use the [default paths](03-state-identity-and-registration.md) and the approved installed ZCode executable. Do not copy approvals, identities or bindings from another machine.
 
-Setup is interactive and ordered:
+1. Verify the expected CLI path and its package approval and metadata. The menu bar uses `approval/approval.json` and `approval/zcode-package.json` beside the state directory.
+2. Check that the service and extension are connected. Keep the intended local project open in ZCode with an idle task.
+3. Choose **Bind Workspace**, select the exact folder and model, then confirm **Verify and Bind**. This creates a tagged verification task and checks one billable reply through separate connections.
+4. Confirm the binding is enabled and interactive before enrollment. If verification fails, inspect the project and evidence before any retry. Routine lifecycle probes must never send prompts.
 
-1. Create configuration, state, log, and lock directories with private permissions, refusing unsafe symlinks.
-2. Resolve ZCode only from an installation-derived app bundle or an explicitly approved distribution. Validate canonical location, ownership, a non-world-writable package, expected code-signing identity where signing is available, version metadata, and required lifecycle capabilities before execution. Do not execute an arbitrary PATH result.
-3. Run `supervisor diagnose` with no prompt, model request, or external side effect besides bounded local capability calls.
-4. Ask the operator which registered project to bind.
-5. Derive the workspace key and write a disabled binding.
-6. Verify Desktop attachment, native lifecycle recovery, and bidirectional history on a designated test session.
-7. Save the non-secret protocol version and capability snapshot.
-8. Ask separately whether to enable lifecycle scheduling, MCP registration, and launch-at-login.
-
-Step 6 may include an explicitly authorized model prompt on a new tagged test session to prove two-way interaction. That test is distinct from lifecycle calls. On subsequent daily probes, no prompts or inference calls are allowed.
-
-If any prerequisite check fails, leave state intact and `enabled: false`. Never mark an unverified project healthy.
+The CLI `setup` path takes explicit workspace, host, session, role and verification arguments. Omitting `--apply` selects a preview. A preview cannot prove live interaction. Project registration and writing a LaunchAgent have separate flags. See [the setup handler](../../../../supervisor/cmd/supervisor/operator.go).
 
 ## 4. Discovery and initial seeding
 
@@ -83,15 +73,9 @@ For each selected project:
 
 ### Invoking a crew
 
-When `/interstellar` is invoked in a workspace:
+Use **Start Crew** for a verified workspace. The confirmation distinguishes existing enrollments to resume from new tasks to create. Each new role gets one billable welcome turn. Resuming an existing role reuses its session without a new welcome. The service validates TARS and each child's signed delegation, host observation and claim generation. A regular `/interstellar` command alone cannot supply these proofs.
 
-1. The plugin's local activation establishes the invoking workspace and session.
-2. The local hook forwards the host-derived activation metadata to the operator setup channel. An already approved binding resolves directly. Otherwise the response is `workspaceVerificationRequired`; the operator runs `supervisor setup` before crew spawn. No unauthenticated `workspace_bind` MCP request is exposed or inferred.
-3. The supervisor resolves or creates the disabled-pending-verification binding according to setup policy.
-4. A local activation creates or attaches the intended Desktop-visible TARS candidate. This session does not gain TARS authority merely by existing.
-5. The operator generates and confirms the first principal through `supervisor identity generate`, `supervisor identity enroll`, and `supervisor identity activate`, as specified in [Operator enrollment, proof, and reconciliation](10-operator-enrollment-proof-and-reconciliation.md). An existing valid principal is reused only when workspace, session, role, and generation all match. The principal advances from pending proof to `starting`; the hook cannot skip enrollment.
-6. The hook's actual activation record promotes that exact claimant to `owned`.
-7. TARS delegates child principals using `supervisor identity delegate`. Every child supplies a matching host observation and proof through `activate-delegation`, then its own hook confirmation and native ready observation. TARS manages the crew only after those bindings pass, always within its own workspace key.
+With all ten roles enrolled the primary button becomes **Test Crew**. Confirming it starts ten billable verification messages. Review the route, recipient mailbox and completed answer for each leg. See [enrollment and proof](10-operator-enrollment-proof-and-reconciliation.md).
 
 If an identical TARS activation is repeated, reconcile it to the current claim. If another session seeks TARS in that workspace, return `roleClaimConflict`. Replacing it requires an explicit release and newer generation, not two active TARS processes.
 
@@ -116,14 +100,15 @@ Create the user agent only when the operator selects background activation:
   <string>inc.legion.interstellar.supervisor</string>
   <key>ProgramArguments</key>
   <array>
-    <string><SUPERVISOR_BINARY></string>
+    <string>&lt;SUPERVISOR_BINARY&gt;</string>
     <string>run</string>
     <string>--foreground</string>
+    <string>--tray</string>
     <string>--state-root</string>
-    <string><STATE_ROOT></string>
+    <string>&lt;STATE_ROOT&gt;</string>
   </array>
   <key>WorkingDirectory</key>
-  <string><STATE_ROOT></string>
+  <string>&lt;STATE_ROOT&gt;</string>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
@@ -136,7 +121,7 @@ Create the user agent only when the operator selects background activation:
 </plist>
 ```
 
-The placeholders are replaced through the installer, not by user-authored shell substitution. Do not put provider configuration, passwords, account tokens, or plaintext environment files into this property list. Do not add `StandardOutPath` or `StandardErrorPath`, because those launchd-managed files would bypass application retention controls. All service diagnostics use the application's bounded logger and privacy fields. If native launchd crash output is required, its operator-selected destination must have a separately enforced bounded rotation policy with equivalent permissions and caps.
+The [LaunchAgent writer](../../../../supervisor/internal/setup/launchd.go) supplies the resolved executable and state directory. Writing the file does not load the job. Do not put provider configuration, passwords, account tokens, or plaintext environment files into this property list. Do not add `StandardOutPath` or `StandardErrorPath`, because those launchd-managed files would bypass application retention controls. All service diagnostics use the application's bounded logger and privacy fields. If native launchd crash output is required, its operator-selected destination must have a separately enforced bounded rotation policy with equivalent permissions and caps.
 
 Registration examples for an enabled operator:
 
