@@ -70,6 +70,33 @@ func approvedTestScriptPackage(t *testing.T) (string, string, *PackageApproval, 
 	return entrypoint, metadata, approval, provenance
 }
 
+func TestDesktopBuiltinProviderRequiresBundleResource(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	resource := filepath.Join(root, "Contents", "Resources", "config", "provider", "zcode-builtin.json")
+	if _, err := desktopBuiltinProvider(root); err == nil {
+		t.Fatal("missing resource accepted")
+	}
+	if err := os.MkdirAll(filepath.Dir(resource), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(resource, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := desktopBuiltinProvider(root); err != nil || got != resource {
+		t.Fatalf("bundle resource = %q, %v", got, err)
+	}
+	other := t.TempDir()
+	if err := os.Symlink(filepath.Join(root, "Contents"), filepath.Join(other, "Contents")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := desktopBuiltinProvider(other); err == nil {
+		t.Fatal("redirected resource accepted")
+	}
+}
+
 func TestScriptConnectionUsesApprovedInterpreterAndSanitizedEnvironment(t *testing.T) {
 	entrypoint, metadata, approval, _ := approvedTestScriptPackage(t)
 	counterfeitRoot := t.TempDir()

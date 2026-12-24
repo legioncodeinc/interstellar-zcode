@@ -163,12 +163,13 @@ func (f ModelResolverFunc) ResolveModel(ctx context.Context, selection ModelSele
 
 // SendRequest is an explicit, at-most-once native work submission.
 type SendRequest struct {
-	SessionID             string
-	InputID               string
-	Content               string
-	ToolDenylist          []string
-	ModelSelection        ModelSelection
-	ProviderRefreshReason string
+	RequireNextStateRevision bool
+	SessionID                string
+	InputID                  string
+	Content                  string
+	ToolDenylist             []string
+	ModelSelection           ModelSelection
+	ProviderRefreshReason    string
 }
 
 // SendReceipt reports admission only, never completion of an assistant turn.
@@ -194,6 +195,8 @@ type MessageMetadata struct {
 
 // VisibleMessage is the redacted display projection of a native history entry.
 type VisibleMessage struct {
+	Completed       bool            `json:"-"`
+	Failed          bool            `json:"-"`
 	MessageID       string          `json:"messageId"`
 	Role            string          `json:"role"`
 	Parts           []MessagePart   `json:"parts"`

@@ -31,6 +31,12 @@ var defaultSupportedEventTypes = [...]string{
 	"session.resumed",
 	"session.titleUpdated",
 	"session.updated",
+	"turn.started",
+	"turn.completed",
+	"turn.failed",
+	"message.upserted",
+	"model.streaming",
+	"checkpoint.created",
 }
 
 type pendingCall struct {
@@ -198,6 +204,9 @@ func Connect(ctx context.Context, config ConnectConfig) (*Connection, error) {
 	}
 	command := exec.Command(executable, argv...)
 	command.Env = sanitizedInterpreterEnvironment(os.Environ())
+	if launch.builtinProvider != "" {
+		command.Env = append(command.Env, "ZCODE_BUILTIN_PROVIDER_CONFIG_FILE="+launch.builtinProvider)
+	}
 	command.Stderr = io.Discard
 	stdout, err := command.StdoutPipe()
 	if err != nil {
@@ -265,9 +274,10 @@ func approvedExecutable(path, metadataPath string, approval *PackageApproval) (s
 }
 
 type approvedAppServerLaunch struct {
-	entrypoint  string
-	version     string
-	interpreter string
+	entrypoint      string
+	version         string
+	interpreter     string
+	builtinProvider string
 }
 
 func approvedPackageLaunch(path, metadataPath string, approval *PackageApproval) (approvedAppServerLaunch, error) {
@@ -361,7 +371,27 @@ func approvedPackageLaunch(path, metadataPath string, approval *PackageApproval)
 	if err != nil {
 		return approvedAppServerLaunch{}, err
 	}
+	if launch.interpreter != "" && relative == filepath.Join("Contents", "Resources", "glm", "zcode.cjs") {
+		launch.builtinProvider, err = desktopBuiltinProvider(packagePath)
+		if err != nil {
+			return approvedAppServerLaunch{}, err
+		}
+	}
 	return launch, nil
+}
+
+// The Desktop CLI's standalone search misses the sibling config directory.
+// Only pass a resource inside the bundle whose signature was verified above.
+func desktopBuiltinProvider(packagePath string) (string, error) {
+	resource := filepath.Join(packagePath, "Contents", "Resources", "config", "provider", "zcode-builtin.json")
+	resolved, err := filepath.EvalSymlinks(resource)
+	if err != nil || resolved != resource {
+		return "", errorf(CodeInvalidInput, "Desktop provider resource missing or redirected")
+	}
+	if _, err := safeOwnedFile(resource); err != nil {
+		return "", errorf(CodeInvalidInput, "unsafe Desktop provider resource")
+	}
+	return resource, nil
 }
 
 func approvedScriptInterpreter(entrypoint string, provenance PackageProvenance, approval *PackageApproval) (string, error) {

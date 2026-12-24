@@ -21,11 +21,20 @@ func TestNativeSetupTurnCorrelatesInputThroughParentMessage(t *testing.T) {
 	const marker = "synthetic setup marker"
 	const inputID = "01234567-89ab-4cde-8fab-0123456789ab"
 	user := nativeprotocol.VisibleMessage{MessageID: "msg_fixture_user", Role: "user", Parts: []nativeprotocol.MessagePart{{Type: "text", Text: marker}}, Metadata: nativeprotocol.MessageMetadata{InputID: inputID}}
-	assistant := nativeprotocol.VisibleMessage{MessageID: "msg_fixture_assistant", Role: "assistant", ParentMessageID: user.MessageID, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "synthetic completion"}}}
+	assistant := nativeprotocol.VisibleMessage{MessageID: "msg_fixture_assistant", Role: "assistant", Completed: true, ParentMessageID: user.MessageID, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "synthetic completion"}}}
 	turn, complete, err := observeNativeSetupTurnWithInput([]nativeprotocol.VisibleMessage{user, assistant}, marker, "", inputID)
 	if err != nil || !complete || turn.assistant.MessageID != assistant.MessageID {
 		t.Fatalf("input parent correlation = %#v, %t, %v", turn, complete, err)
 	}
+	assistant.Completed = false
+	if _, complete, err := observeNativeSetupTurnWithInput([]nativeprotocol.VisibleMessage{user, assistant}, marker, "", inputID); err != nil || complete {
+		t.Fatal("partial assistant response counted as completed")
+	}
+	assistant.Completed, assistant.Failed = true, true
+	if _, complete, err := observeNativeSetupTurnWithInput([]nativeprotocol.VisibleMessage{user, assistant}, marker, "", inputID); err == nil || complete {
+		t.Fatal("failed assistant response accepted")
+	}
+	assistant.Failed = false
 	assistant.ParentMessageID = "msg_other_fixture"
 	if _, complete, err = observeNativeSetupTurnWithInput([]nativeprotocol.VisibleMessage{user, assistant}, marker, "", inputID); complete || err != nil {
 		t.Fatalf("unrelated assistant correlation = %t, %v", complete, err)

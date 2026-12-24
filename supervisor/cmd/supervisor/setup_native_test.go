@@ -214,12 +214,12 @@ func nativeSetupTurnPair() (*fakeNativeSetupConnection, *fakeNativeSetupConnecti
 	primary.history = &transcript
 	primary.states = append(primary.states,
 		nativeprotocol.LifecycleState{SessionID: "sess_designated", State: "ready", Generation: 7, Revision: 2},
-		nativeprotocol.LifecycleState{SessionID: "sess_designated", State: "ready", Generation: 7, Revision: 3},
+		nativeprotocol.LifecycleState{SessionID: "sess_designated", State: "ready", Generation: 7, Revision: 2},
 	)
 	primary.sendResult = func(request nativeprotocol.SendRequest) (nativeprotocol.SendReceipt, error) {
 		transcript = append(transcript,
 			nativeprotocol.VisibleMessage{MessageID: "user-turn-1", Role: "user", Parts: []nativeprotocol.MessagePart{{Type: "text", Text: request.Content}}},
-			nativeprotocol.VisibleMessage{MessageID: "assistant-turn-1", Role: "assistant", Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Text: "synthetic acknowledgement", Type: "text"}}},
+			nativeprotocol.VisibleMessage{MessageID: "assistant-turn-1", Role: "assistant", Completed: true, Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Text: "synthetic acknowledgement", Type: "text"}}},
 		)
 		return nativeprotocol.SendReceipt{Accepted: true, SessionID: request.SessionID, StateRevision: 3, NativeOperationID: "op-setup"}, nil
 	}
@@ -340,7 +340,7 @@ func TestNativeSetupRejectsMirroredAssistantBodyMismatch(t *testing.T) {
 func TestNativeSetupTurnRejectsDuplicateEvidence(t *testing.T) {
 	marker := "synthetic verification marker"
 	user := nativeprotocol.VisibleMessage{MessageID: "user-1", Role: "user", Parts: []nativeprotocol.MessagePart{{Type: "text", Text: marker}}}
-	assistant := nativeprotocol.VisibleMessage{MessageID: "assistant-1", Role: "assistant", Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "acknowledged"}}}
+	assistant := nativeprotocol.VisibleMessage{MessageID: "assistant-1", Role: "assistant", Completed: true, Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "acknowledged"}}}
 	for name, messages := range map[string][]nativeprotocol.VisibleMessage{
 		"user":      {user, assistant, user},
 		"assistant": {user, assistant, assistant},
@@ -356,7 +356,7 @@ func TestNativeSetupTurnRejectsDuplicateEvidence(t *testing.T) {
 func TestNativeSetupTurnRequiresCorrelatedAssistant(t *testing.T) {
 	marker := "unique synthetic marker"
 	user := nativeprotocol.VisibleMessage{MessageID: "user-setup", Role: "user", Parts: []nativeprotocol.MessagePart{{Type: "text", Text: marker}}}
-	correlated := nativeprotocol.VisibleMessage{MessageID: "assistant-setup", Role: "assistant", Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "acknowledged"}}}
+	correlated := nativeprotocol.VisibleMessage{MessageID: "assistant-setup", Role: "assistant", Completed: true, Metadata: nativeprotocol.MessageMetadata{OperationID: "op-setup"}, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "acknowledged"}}}
 	uncorrelated := correlated
 	uncorrelated.Metadata.OperationID = ""
 	independent := correlated
@@ -380,7 +380,7 @@ func TestNativeSetupAcceptsInputParentCorrelationWithoutOperationID(t *testing.T
 		transcript := *primary.history
 		transcript = append(transcript,
 			nativeprotocol.VisibleMessage{MessageID: "user-input-turn", Role: "user", Metadata: nativeprotocol.MessageMetadata{InputID: request.InputID}, Parts: []nativeprotocol.MessagePart{{Type: "text", Text: request.Content}}},
-			nativeprotocol.VisibleMessage{MessageID: "assistant-input-turn", Role: "assistant", ParentMessageID: "user-input-turn", Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "synthetic acknowledgement"}}},
+			nativeprotocol.VisibleMessage{MessageID: "assistant-input-turn", Role: "assistant", Completed: true, ParentMessageID: "user-input-turn", Parts: []nativeprotocol.MessagePart{{Type: "text", Text: "synthetic acknowledgement"}}},
 		)
 		*primary.history = transcript
 		return nativeprotocol.SendReceipt{Accepted: true, SessionID: request.SessionID, StateRevision: 3}, nil

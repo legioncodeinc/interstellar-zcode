@@ -218,31 +218,33 @@ func (h *nativeSetupVerificationHost) verifyIntentionalTurn(ctx context.Context,
 	if _, err := rand.Read(nonce); err != nil {
 		return errNativeSetupHistory
 	}
-	marker := fmt.Sprintf("Interstellar setup verification %d %s", turn+1, hex.EncodeToString(nonce))
+	marker := fmt.Sprintf("Interstellar setup verification %d %s. Do not use any tools. Reply only with SETUP_OK.", turn+1, hex.EncodeToString(nonce))
 	inputBytes := append([]byte(nil), nonce[:16]...)
 	inputBytes[6] = inputBytes[6]&0x0f | 0x40
 	inputBytes[8] = inputBytes[8]&0x3f | 0x80
 	encodedInput := hex.EncodeToString(inputBytes)
 	inputID := strings.Join([]string{encodedInput[0:8], encodedInput[8:12], encodedInput[12:16], encodedInput[16:20], encodedInput[20:32]}, "-")
 	receipt, err := host.Send(ctx, nativeprotocol.SendRequest{
-		SessionID:             h.options.sessionID,
-		InputID:               inputID,
-		Content:               marker,
-		ModelSelection:        nativeprotocol.ModelSelection{ProviderID: h.options.modelProvider, ModelID: h.options.modelID, Options: nativeprotocol.ModelOptions{ReasoningLevel: h.options.reasoningLevel}},
-		ProviderRefreshReason: "Interstellar setup bidirectional verification",
+		RequireNextStateRevision: true,
+		SessionID:                h.options.sessionID,
+		InputID:                  inputID,
+		Content:                  marker,
+		ModelSelection:           nativeprotocol.ModelSelection{ProviderID: h.options.modelProvider, ModelID: h.options.modelID, Options: nativeprotocol.ModelOptions{ReasoningLevel: h.options.reasoningLevel}},
+		ProviderRefreshReason:    "Interstellar setup bidirectional verification",
 	})
 	if err != nil {
 		// An uncertain accepted-but-unconfirmed request must be reconciled, never replayed.
 		return err
 	}
-	if !receipt.Accepted || receipt.SessionID != h.options.sessionID || receipt.NativeOperationID == "" && inputID == "" {
+	if !receipt.Accepted || receipt.SessionID != h.options.sessionID || receipt.StateRevision == 0 {
 		return errNativeSetupHistory
 	}
 	afterReceipt, err := host.LifecycleState(ctx, h.options.sessionID)
 	if err != nil {
 		return err
 	}
-	if afterReceipt.SessionID != h.options.sessionID || afterReceipt.State != "ready" || afterReceipt.LastError != nil || afterReceipt.Revision != receipt.StateRevision || afterReceipt.Revision <= state.Revision {
+	// session/send acknowledges session state. Lifecycle revisions advance independently.
+	if afterReceipt.SessionID != h.options.sessionID || (afterReceipt.State != "ready" && afterReceipt.State != "busy") || afterReceipt.LastError != nil || afterReceipt.Generation != state.Generation || afterReceipt.Revision < state.Revision {
 		return errNativeSetupHistory
 	}
 	primary, err := awaitNativeSetupTurn(ctx, host, h.options.sessionID, marker, receipt.NativeOperationID, inputID)
@@ -266,6 +268,9 @@ func (h *nativeSetupVerificationHost) verifyIntentionalTurn(ctx context.Context,
 		return errNativeSetupHistory
 	}
 	defer func() { _ = secondary.Close(context.WithoutCancel(ctx)) }()
+	if err := secondary.EnsureReady(ctx, h.options.sessionID); err != nil {
+		return err
+	}
 	mirrored, err := awaitNativeSetupTurn(ctx, secondary, h.options.sessionID, marker, receipt.NativeOperationID, inputID)
 	if err != nil {
 		return err
@@ -280,7 +285,15 @@ func (h *nativeSetupVerificationHost) verifyIntentionalTurn(ctx context.Context,
 }
 
 func observeNativeSetupEvents(ctx context.Context, host nativeSetupConnection, sessionID string) error {
-	events, err := host.Events(ctx, nativeprotocol.EventQuery{SessionID: sessionID, Limit: 200})
+	query := nativeprotocol.EventQuery{SessionID: sessionID, Limit: 200}
+	if source, ok := host.(interface {
+		EventCursor(string) (nativeprotocol.EventCursor, bool)
+	}); ok {
+		if cursor, exists := source.EventCursor(sessionID); exists {
+			query.AfterSeq = &cursor.Seq
+		}
+	}
+	events, err := host.Events(ctx, query)
 	if err != nil {
 		return err
 	}
@@ -313,7 +326,7 @@ func awaitNativeSetupTurn(ctx context.Context, host nativeSetupConnection, sessi
 		select {
 		case <-ctx.Done():
 			return nativeSetupTurn{}, errNativeSetupHistory
-		case <-time.After(20 * time.Millisecond):
+		case <-time.After(250 * time.Millisecond):
 		}
 	}
 }
@@ -335,12 +348,15 @@ func observeNativeSetupTurnWithInput(messages []nativeprotocol.VisibleMessage, m
 			}
 			markerFound = true
 			turn.user = message
-		} else if markerFound && message.Role == "assistant" && strings.TrimSpace(text) != "" {
+		} else if markerFound && message.Role == "assistant" {
 			correlated := message.Metadata.OperationID == operationID && operationID != ""
 			if operationID == "" {
 				correlated = message.ParentMessageID != "" && message.ParentMessageID == turn.user.MessageID
 			}
 			if correlated {
+				if message.Failed {
+					return nativeSetupTurn{}, false, errNativeSetupHistory
+				}
 				assistants++
 				turn.assistant = message
 			}
@@ -355,7 +371,7 @@ func observeNativeSetupTurnWithInput(messages []nativeprotocol.VisibleMessage, m
 	if assistants == 1 && (turn.user.MessageID == "" || turn.assistant.MessageID == "") {
 		return nativeSetupTurn{}, false, errNativeSetupHistory
 	}
-	return turn, assistants == 1, nil
+	return turn, assistants == 1 && turn.assistant.Completed && strings.TrimSpace(nativeSetupMessageText(turn.assistant)) != "", nil
 }
 
 func nativeSetupMessageText(message nativeprotocol.VisibleMessage) string {

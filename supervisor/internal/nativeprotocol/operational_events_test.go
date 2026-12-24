@@ -2,6 +2,7 @@ package nativeprotocol
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -25,11 +26,13 @@ func TestDefaultOperationalEventTypesRedactPayload(t *testing.T) {
 			done <- err
 			return
 		}
-		if err := respond(server, request, map[string]any{"events": []any{
-			operationalEventFixture("evt_default_1", "session.resumed", 1, eventRedactionFixtureText),
-			operationalEventFixture("evt_default_2", "session.titleUpdated", 2, eventRedactionFixtureText),
-			operationalEventFixture("evt_default_3", "session.updated", 3, eventRedactionFixtureText),
-		}}); err != nil {
+		var rows []any
+		for index, kind := range []string{"session.resumed", "session.titleUpdated", "session.updated", "turn.started", "turn.completed", "turn.failed", "message.upserted", "model.streaming", "checkpoint.created"} {
+			row := operationalEventFixture(fmt.Sprintf("evt_default_%d", index+1), kind, uint64(index+1), eventRedactionFixtureText)
+			row["turnId"], row["deliveryKind"] = "turn_fixture", "interactive"
+			rows = append(rows, row)
+		}
+		if err := respond(server, request, map[string]any{"events": rows}); err != nil {
 			done <- err
 			return
 		}
@@ -39,7 +42,7 @@ func TestDefaultOperationalEventTypesRedactPayload(t *testing.T) {
 			return
 		}
 		done <- respond(server, request, map[string]any{"events": []any{
-			operationalEventFixture("evt_default_4", "session.future", 4, eventRedactionFixtureText),
+			operationalEventFixture("evt_future", "session.future", 10, eventRedactionFixtureText),
 		}})
 	}()
 
@@ -65,7 +68,7 @@ func TestDefaultOperationalEventTypesRedactPayload(t *testing.T) {
 	connection.eventMu.Unlock()
 
 	cursor, found := connection.EventCursor("sess_test")
-	if !found || cursor.Seq != 3 {
+	if !found || cursor.Seq != 9 {
 		t.Fatalf("accepted event cursor = %#v", cursor)
 	}
 	after := cursor.Seq

@@ -279,12 +279,65 @@ func (c *Connection) AvailableModels(ctx context.Context) ([]ModelSelection, err
 // session/read uses modelAvailability=current and therefore scopes the public
 // settings.model.available inventory to this session's active model.
 func (c *Connection) availableModelsForSession(ctx context.Context, sessionID string) ([]ModelSelection, error) {
+	result, err := c.modelSnapshot(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return decodeAvailableModels(result)
+}
+
+func (c *Connection) modelSnapshot(ctx context.Context, sessionID string) (json.RawMessage, error) {
 	result, _, err := c.call(ctx, "session/read", struct {
 		SessionID string `json:"sessionId"`
 	}{SessionID: sessionID}, metadataReadTimeout)
 	if err != nil {
 		return nil, err
 	}
+	var scoped struct {
+		Settings struct {
+			Model struct {
+				Available []json.RawMessage `json:"available"`
+			} `json:"model"`
+		} `json:"settings"`
+	}
+	if json.Unmarshal(result, &scoped) != nil || scoped.Settings.Model.Available == nil || len(scoped.Settings.Model.Available) > 0 {
+		return result, nil
+	}
+	// Desktop can restore lastUsed without a current selection. session/read
+	// lists only the current model. Resume the same ready session to obtain
+	// its full inventory without changing its selected model.
+	full, _, err := c.call(ctx, "session/resume", struct {
+		SessionID string           `json:"sessionId"`
+		Workspace WorkspaceBinding `json:"workspace"`
+	}{sessionID, c.binding}, readyTimeout)
+	if err != nil {
+		return nil, err
+	}
+	var response struct {
+		Session struct {
+			SessionID string           `json:"sessionId"`
+			Workspace WorkspaceBinding `json:"workspace"`
+		} `json:"session"`
+	}
+	if json.Unmarshal(full, &response) != nil || response.Session.SessionID != sessionID || response.Session.Workspace != c.binding {
+		return nil, errorf(CodeInvalidResponse, "resumed model inventory scope mismatch")
+	}
+	return full, nil
+}
+
+func nextSnapshotRevision(snapshot json.RawMessage) (uint64, error) {
+	var envelope struct {
+		Runtime struct {
+			StateRevision *uint64 `json:"stateRevision"`
+		} `json:"runtime"`
+	}
+	if json.Unmarshal(snapshot, &envelope) != nil || envelope.Runtime.StateRevision == nil || *envelope.Runtime.StateRevision == ^uint64(0) {
+		return 0, errorf(CodeInvalidResponse, "invalid snapshot state revision")
+	}
+	return *envelope.Runtime.StateRevision + 1, nil
+}
+
+func decodeAvailableModels(result json.RawMessage) ([]ModelSelection, error) {
 	current := make(map[string]json.RawMessage)
 	if json.Unmarshal(result, &current) != nil || current == nil {
 		return nil, errorf(CodeInvalidResponse, "invalid model inventory")
@@ -373,15 +426,30 @@ func (c *Connection) Send(ctx context.Context, request SendRequest) (SendReceipt
 		}
 		seenTools[tool] = struct{}{}
 	}
-	if err := request.ModelSelection.validate(); err != nil {
-		return SendReceipt{}, err
+	// Desktop may advertise provider-specific levels such as "max". The
+	// exact tuple still has to appear in this session's refreshed registry.
+	selection := request.ModelSelection
+	if !modelIDPattern.MatchString(selection.ProviderID) || !modelIDPattern.MatchString(selection.ModelID) ||
+		(selection.Options.ReasoningLevel != "" && !validateIdentifier(selection.Options.ReasoningLevel, 128)) {
+		return SendReceipt{}, errorf(CodeModelUnavailable, "invalid model selection")
 	}
 	ctx, cancel := withDefaultDeadline(ctx, sendTimeout)
 	defer cancel()
 	if err := c.ProviderRefresh(ctx, request.ProviderRefreshReason); err != nil {
 		return SendReceipt{}, wrapError(CodeRuntimeNotReady, err)
 	}
-	available, err := c.availableModelsForSession(ctx, request.SessionID)
+	snapshot, err := c.modelSnapshot(ctx, request.SessionID)
+	if err != nil {
+		return SendReceipt{}, wrapError(CodeModelUnavailable, err)
+	}
+	var expectedRevision uint64
+	if request.RequireNextStateRevision {
+		expectedRevision, err = nextSnapshotRevision(snapshot)
+		if err != nil {
+			return SendReceipt{}, err
+		}
+	}
+	available, err := decodeAvailableModels(snapshot)
 	if err != nil {
 		return SendReceipt{}, wrapError(CodeModelUnavailable, err)
 	}
@@ -396,17 +464,22 @@ func (c *Connection) Send(ctx context.Context, request SendRequest) (SendReceipt
 		return SendReceipt{}, errorf(CodeModelUnavailable, "model missing from current registry")
 	}
 	params := struct {
-		SessionID      string         `json:"sessionId"`
-		InputID        string         `json:"inputId,omitempty"`
-		Content        string         `json:"content"`
-		ToolDenylist   []string       `json:"toolDenylist"`
-		ModelSelection ModelSelection `json:"modelSelection"`
+		ExpectedRevision *uint64        `json:"expectedRevision,omitempty"`
+		SessionID        string         `json:"sessionId"`
+		InputID          string         `json:"inputId,omitempty"`
+		Content          string         `json:"content"`
+		ToolDenylist     []string       `json:"toolDenylist"`
+		ModelSelection   ModelSelection `json:"modelSelection"`
 	}{
 		SessionID:      request.SessionID,
 		InputID:        request.InputID,
 		Content:        request.Content,
 		ToolDenylist:   denyList,
 		ModelSelection: request.ModelSelection,
+	}
+	if request.RequireNextStateRevision {
+		before := expectedRevision - 1
+		params.ExpectedRevision = &before
 	}
 	result, sent, err := c.call(ctx, "session/send", params, sendTimeout)
 	if err != nil {
@@ -426,6 +499,9 @@ func (c *Connection) Send(ctx context.Context, request SendRequest) (SendReceipt
 	}
 	if err := decodeStrict(result, &acknowledgement); err != nil || !acknowledgement.Accepted || acknowledgement.SessionID != request.SessionID {
 		return SendReceipt{}, &Error{Code: CodeReconcileRequired, cause: errorf(CodeInvalidResponse, "invalid send acknowledgement")}
+	}
+	if request.RequireNextStateRevision && acknowledgement.StateRevision != expectedRevision {
+		return SendReceipt{}, errorf(CodeReconcileRequired, "unexpected send state revision")
 	}
 	if acknowledgement.OperationID != "" && !validateIdentifier(acknowledgement.OperationID, 256) {
 		return SendReceipt{}, &Error{Code: CodeReconcileRequired, cause: errorf(CodeInvalidResponse, "invalid native operation identity")}
@@ -567,6 +643,25 @@ func nativeMessageMetadata(raw json.RawMessage) (MessageMetadata, bool) {
 		}
 		*correlation.destination = *value
 	}
+	// Desktop persists the caller's inputId as the source command of the
+	// legacy send intent. Do not infer an input from the text or queue ID.
+	for _, name := range []string{"conversationInputIntent", "inputIntent"} {
+		rawIntent, found := fields[name]
+		if !found {
+			continue
+		}
+		var intent struct {
+			ClientID        string `json:"clientId"`
+			SourceCommandID string `json:"sourceCommandId"`
+		}
+		if json.Unmarshal(rawIntent, &intent) != nil || intent.ClientID != "legacy-session-send" {
+			continue
+		}
+		if !inputIDPattern.MatchString(intent.SourceCommandID) || metadata.InputID != "" && metadata.InputID != intent.SourceCommandID {
+			return MessageMetadata{}, false
+		}
+		metadata.InputID = intent.SourceCommandID
+	}
 	return metadata, true
 }
 
@@ -657,7 +752,16 @@ func decodeMessageHistory(result json.RawMessage, sessionID string, limit int) (
 			}
 			parts = append(parts, MessagePart{Type: part.Type, Text: *text})
 		}
-		messages = append(messages, VisibleMessage{MessageID: row.Info.MessageID, Role: row.Info.Role, Parts: parts, Metadata: metadata, ParentMessageID: parentMessageID})
+		message := VisibleMessage{MessageID: row.Info.MessageID, Role: row.Info.Role, Parts: parts, Metadata: metadata, ParentMessageID: parentMessageID}
+		if message.Role == "assistant" {
+			var times struct {
+				Created   int64 `json:"created"`
+				Completed int64 `json:"completed"`
+			}
+			message.Completed = json.Unmarshal(row.Info.Time, &times) == nil && times.Created >= 0 && times.Completed > 0 && times.Completed >= times.Created
+			message.Failed = len(row.Info.Error) > 0 && !bytes.Equal(bytes.TrimSpace(row.Info.Error), []byte("null"))
+		}
+		messages = append(messages, message)
 	}
 	return messages, nil
 }
@@ -679,13 +783,15 @@ func (c *Connection) Messages(ctx context.Context, sessionID string, limit int) 
 }
 
 type wireEvent struct {
-	EventID   string          `json:"eventId"`
-	Type      string          `json:"type"`
-	SessionID string          `json:"sessionId"`
-	Timestamp int64           `json:"timestamp"`
-	Seq       uint64          `json:"seq"`
-	TraceID   string          `json:"traceId"`
-	Payload   json.RawMessage `json:"payload"`
+	DeliveryKind string          `json:"deliveryKind"`
+	TurnID       string          `json:"turnId"`
+	EventID      string          `json:"eventId"`
+	Type         string          `json:"type"`
+	SessionID    string          `json:"sessionId"`
+	Timestamp    int64           `json:"timestamp"`
+	Seq          uint64          `json:"seq"`
+	TraceID      string          `json:"traceId"`
+	Payload      json.RawMessage `json:"payload"`
 }
 
 // Events validates operational event envelopes and advances the cursor only
@@ -741,6 +847,9 @@ func (c *Connection) Events(ctx context.Context, query EventQuery) ([]ProtocolEv
 		return nil, errorf(CodeInvalidEvent, "concurrent initial event query")
 	}
 	for _, row := range envelope.Events {
+		if row.TurnID != "" && !validateIdentifier(row.TurnID, 256) || row.DeliveryKind != "" && !validateIdentifier(row.DeliveryKind, 64) {
+			return nil, errorf(CodeInvalidEvent, "invalid event context")
+		}
 		if !validateIdentifier(row.EventID, 256) || !validateIdentifier(row.Type, 128) || !validateIdentifier(row.TraceID, 256) || row.Timestamp < 0 || row.Seq == 0 || row.Seq <= previousSeq {
 			return nil, errorf(CodeInvalidEvent, "invalid event metadata")
 		}

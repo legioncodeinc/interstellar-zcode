@@ -19,7 +19,7 @@ import (
 
 // TestLiveAcceptanceNative is opt-in and binds the installed signed Desktop app
 // to a separately approved synthetic workspace. The baseline submits no model
-// work; the explicitly enabled correlation canary admits at most one turn.
+// work. Only an explicit one-turn setup may submit a verification prompt.
 func TestLiveAcceptanceNative(t *testing.T) {
 	root := os.Getenv("SUPERVISOR_LIVE_ACCEPTANCE_ROOT")
 	workspace := os.Getenv("SUPERVISOR_LIVE_ACCEPTANCE_WORKSPACE")
@@ -295,18 +295,16 @@ func runLiveSetupApply(t *testing.T, ctx context.Context, config ConnectConfig, 
 	if err != nil || relativeBinary == "." || relativeBinary == ".." || strings.HasPrefix(relativeBinary, ".."+string(filepath.Separator)) {
 		t.Fatal("live setup wrapper escapes disposable state root")
 	}
-	intentionalTurns := 1
-	if value := os.Getenv("SUPERVISOR_LIVE_SETUP_INTENTIONAL_TURNS"); value != "" {
-		if value != "0" {
-			t.Fatal("live setup explicit turn count must be zero when overridden")
-		}
-		intentionalTurns = 0
+	intentionalTurns, err := liveSetupTurns(os.Getenv("SUPERVISOR_LIVE_SETUP_INTENTIONAL_TURNS"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	approvalRoot := filepath.Join(workspace, "approval")
+	approvalRoot := filepath.Dir(config.PackageMetadataPath)
 	config.Workspace = WorkspaceBinding{WorkspacePath: workspace, WorkspaceKey: hostWorkspaceKey}
 	var selection ModelSelection
 	var selectionErr error
-	if intentionalTurns > 0 {
+	listModels := os.Getenv("SUPERVISOR_LIVE_SETUP_LIST_MODELS") == "1"
+	if intentionalTurns > 0 || listModels {
 		modelHost, err := Connect(ctx, config)
 		if err != nil {
 			t.Fatalf("live setup model connection failed: %s", errorCode(err))
@@ -327,14 +325,25 @@ func runLiveSetupApply(t *testing.T, ctx context.Context, config ConnectConfig, 
 			t.Fatal("live setup current model observation failed")
 		}
 		refreshErr := modelHost.ProviderRefresh(ctx, "supervisor-live-setup-model-observation")
-		snapshot, _, readErr := modelHost.call(ctx, "session/read", struct {
-			SessionID string `json:"sessionId"`
-		}{SessionID: sessionID}, metadataReadTimeout)
+		snapshot, readErr := modelHost.modelSnapshot(ctx, sessionID)
 		selection, selectionErr = liveCurrentModelSelection(snapshot)
 		inventory, inventoryErr := modelHost.availableModelsForSession(ctx, sessionID)
 		closeCtx, closeCancel := context.WithTimeout(context.Background(), closeTimeout)
 		_ = modelHost.Close(closeCtx)
 		closeCancel()
+		if listModels {
+			if refreshErr != nil || readErr != nil || inventoryErr != nil {
+				t.Fatal("model inventory unavailable")
+			}
+			for _, model := range inventory {
+				fmt.Printf("LIVE_OPTION=model=%s,reasoning=%s\n", model.ModelID, model.Options.ReasoningLevel)
+			}
+			fmt.Println("LIVE_SETUP_APPLY=NOT_RUN,provider_turns=0")
+			return
+		}
+		if id := os.Getenv("SUPERVISOR_LIVE_SETUP_MODEL"); id != "" {
+			selection, selectionErr = liveExplicitModel(inventory, id, os.Getenv("SUPERVISOR_LIVE_SETUP_REASONING"))
+		}
 		registryRows := -1
 		registryMatches := 0
 		if inventoryErr == nil {
@@ -376,7 +385,7 @@ func runLiveSetupApply(t *testing.T, ctx context.Context, config ConnectConfig, 
 	args = append(args, "--intentional-turns", fmt.Sprintf("%d", intentionalTurns))
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
-	command := exec.Command(binary, args...)
+	command := exec.CommandContext(ctx, binary, args...)
 	command.Stdout = &stdout
 	command.Stderr = &stderr
 	runErr := command.Run()
@@ -411,13 +420,64 @@ func runLiveSetupApply(t *testing.T, ctx context.Context, config ConnectConfig, 
 			durableRecords++
 		}
 	}
+	if public.Binding.Enabled != expectedEnabled || public.Binding.InteractiveCompatible != expectedEnabled || durableRecords != 4 {
+		t.Fatal("live setup durable binding is incomplete")
+	}
 	fmt.Printf("LIVE_SETUP_APPLY=APPLIED\n")
 	fmt.Printf("LIVE_SETUP_BINDING_STATE=enabled=%t,interactiveCompatible=%t,failureCode=NONE\n", public.Binding.Enabled, public.Binding.InteractiveCompatible)
 	fmt.Printf("LIVE_SETUP_DURABLE_RECORDS=%d\n", durableRecords)
 	fmt.Printf("LIVE_SETUP_PROVIDER_TURNS=%d\n", intentionalTurns)
 	fmt.Printf("LIVE_SETUP_WORKSPACE_CANDIDATES=%d\n", workspaceCandidates)
-	if public.Binding.Enabled != expectedEnabled || public.Binding.InteractiveCompatible != expectedEnabled || durableRecords != 4 {
-		t.Fatal("live setup durable binding is incomplete")
+}
+
+func liveExplicitModel(inventory []ModelSelection, id, level string) (ModelSelection, error) {
+	var selected ModelSelection
+	matches := 0
+	for _, option := range inventory {
+		if option.ModelID == id && option.Options.ReasoningLevel == level && liveModelSelectionValid(option) {
+			selected = option
+			matches++
+		}
+	}
+	if matches != 1 {
+		return ModelSelection{}, errors.New("explicit probe model is missing or ambiguous")
+	}
+	return selected, nil
+}
+
+func TestLiveExplicitModelRequiresUniqueInventoryMatch(t *testing.T) {
+	option := ModelSelection{ProviderID: "test", ModelID: "probe", Options: ModelOptions{ReasoningLevel: "low"}}
+	if got, err := liveExplicitModel([]ModelSelection{option}, "probe", "low"); err != nil || got != option {
+		t.Fatal("exact selection rejected")
+	}
+	other := option
+	other.ProviderID = "another"
+	if _, err := liveExplicitModel([]ModelSelection{option, other}, "probe", "low"); err == nil {
+		t.Fatal("ambiguous provider accepted")
+	}
+	if _, err := liveExplicitModel([]ModelSelection{option}, "probe", "high"); err == nil {
+		t.Fatal("other reasoning level accepted")
+	}
+}
+
+func TestLiveSetupRequiresExplicitTurn(t *testing.T) {
+	for _, value := range []string{"", "0", "1", "2", "-1", "true", " 1"} {
+		turns, err := liveSetupTurns(value)
+		valid := value == "" || value == "0" || value == "1"
+		if (err == nil) != valid || (turns == 1) != (value == "1") {
+			t.Fatalf("setup turns for %q = %d, %v", value, turns, err)
+		}
+	}
+}
+
+func liveSetupTurns(value string) (int, error) {
+	switch value {
+	case "", "0":
+		return 0, nil
+	case "1":
+		return 1, nil
+	default:
+		return 0, errors.New("live setup requires zero or one intentional turn")
 	}
 }
 
@@ -496,7 +556,7 @@ func runLiveCorrelationCanary(ctx context.Context, config *ConnectConfig, connec
 		result.StopReason = "MODEL_REGISTRY_EXACT_MATCH_UNPROVEN"
 		return result
 	}
-	expectedReceiptRevision, err := liveNextSnapshotStateRevision(rawRegistrySnapshot)
+	expectedReceiptRevision, err := nextSnapshotRevision(rawRegistrySnapshot)
 	if err != nil {
 		result.StopReason = "CURRENT_MODEL_SNAPSHOT_REVISION_INVALID"
 		return result
@@ -591,16 +651,6 @@ func runLiveCorrelationCanary(ctx context.Context, config *ConnectConfig, connec
 	result.MirrorsIdentical = reflect.DeepEqual(primaryProjection, mirrorProjection)
 	result.CorrelationProven, result.StopReason = proveLiveCorrelation(primaryProjection, mirrorProjection, inputID, "Synthetic Supervisor correlation probe. Reply exactly: CORRELATION_OK")
 	return result
-}
-
-func liveNextSnapshotStateRevision(snapshot json.RawMessage) (uint64, error) {
-	var envelope struct {
-		StateRevision uint64 `json:"stateRevision"`
-	}
-	if json.Unmarshal(snapshot, &envelope) != nil || envelope.StateRevision == 0 || envelope.StateRevision == ^uint64(0) {
-		return 0, errors.New("invalid snapshot state revision")
-	}
-	return envelope.StateRevision + 1, nil
 }
 
 func liveCorrelationReceiptMatches(raw json.RawMessage, sessionID string, expectedRevision uint64) (liveCorrelationReceipt, bool, bool, bool) {
@@ -1074,11 +1124,11 @@ func liveCorrelationFixture(inputID, parentID, response string) []liveCorrelatio
 }
 
 func TestLiveCorrelationReceiptUsesSnapshotRevisionWithoutOperationID(t *testing.T) {
-	next, err := liveNextSnapshotStateRevision(json.RawMessage(`{"stateRevision":41}`))
+	next, err := nextSnapshotRevision(json.RawMessage(`{"runtime":{"stateRevision":41}}`))
 	if err != nil || next != 42 {
 		t.Fatalf("snapshot revision proof = %d, %v", next, err)
 	}
-	if _, err := liveNextSnapshotStateRevision(json.RawMessage(`{"stateRevision":18446744073709551615}`)); err == nil {
+	if _, err := nextSnapshotRevision(json.RawMessage(`{"runtime":{"stateRevision":18446744073709551615}}`)); err == nil {
 		t.Fatal("snapshot revision overflow was accepted")
 	}
 	raw := json.RawMessage(`{"accepted":true,"sessionId":"sess_fixture","stateRevision":42}`)
