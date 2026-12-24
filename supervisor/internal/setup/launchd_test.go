@@ -35,6 +35,7 @@ func TestBuildLaunchAgent(t *testing.T) {
     <string>` + strings.ReplaceAll(canonical, "&", "&amp;") + `</string>
     <string>run</string>
     <string>--foreground</string>
+    <string>--tray</string>
     <string>--state-root</string>
     <string>` + strings.ReplaceAll(stateRoot, "&", "&amp;") + `</string>
   </array>

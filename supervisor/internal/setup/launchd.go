@@ -46,6 +46,7 @@ func BuildLaunchAgent(executable, stateRoot string) ([]byte, error) {
     <string>` + escapedExecutable + `</string>
     <string>run</string>
     <string>--foreground</string>
+    <string>--tray</string>
     <string>--state-root</string>
     <string>` + escapedStateRoot + `</string>
   </array>

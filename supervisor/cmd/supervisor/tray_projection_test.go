@@ -17,6 +17,27 @@ func (b trayTestBackend) Dispatch(context.Context, api.Request) (json.RawMessage
 func (b trayTestBackend) Snapshot(context.Context) (json.RawMessage, error) { return b.snapshot, nil }
 func (b trayTestBackend) Close(context.Context) error                       { return nil }
 
+func TestTrayShowsVerifiedIdleWorkspaceAndPausedRecovery(t *testing.T) {
+	data := json.RawMessage(`{"bindingLabels":{"displayName":"Example","enabled":true,"interactiveCompatible":true},"state":"starting","health":{"total":0},"roles":{"total":0}}`)
+	service := core.NewService(nil)
+	service.SetLifecycle(true, 0)
+	if err := service.Register("ws1_0123456789abcdef0123", trayTestBackend{snapshot: data}); err != nil {
+		t.Fatal(err)
+	}
+	for _, paused := range []bool{false, true, false} {
+		service.SetPaused(paused)
+		p := tray.Present(readTraySnapshot(context.Background(), service))
+		state, lifecycle := tray.StateIdle, "Lifecycle: Running"
+		if paused {
+			state, lifecycle = tray.StatePaused, "Lifecycle: Paused"
+		}
+		if p.State != state || len(p.Workspaces) != 1 || p.Workspaces[0].Lifecycle != lifecycle ||
+			p.Workspaces[0].Compatibility != "Interactive: Compatible" || p.Workspaces[0].Readiness != "Readiness: Waiting for a crew role" {
+			t.Fatalf("unexpected idle projection: %+v", p)
+		}
+	}
+}
+
 func TestTrayProjectionUsesActualHealthAndUnknownIsNotHealthy(t *testing.T) {
 	tests := []struct {
 		name, healthState, errorCode string

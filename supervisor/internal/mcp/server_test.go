@@ -59,12 +59,48 @@ func TestNegotiatedStructuredToolResult(t *testing.T) {
 	}
 }
 
+func TestDesktopInitializesAndReadsConnectionInfo(t *testing.T) {
+	input := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"desktop","version":"4.2.1"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"connectionInfo","arguments":{},"_meta":{"progressToken":3,"trace":{"traceId":"test"},"workspaceKey":"untrusted"}}}`,
+	}, "\n") + "\n"
+	dispatcher := &recordingDispatcher{result: `{"principalProofRequired":true}`}
+	var output bytes.Buffer
+	if err := New(dispatcher, "", strings.NewReader(input), &output).Serve(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+	if len(lines) != 3 || !strings.Contains(lines[0], `"protocolVersion":"2025-11-25"`) ||
+		!strings.Contains(lines[1], `"name":"connectionInfo"`) ||
+		!strings.Contains(lines[2], `"structuredContent":{"principalProofRequired":true}`) ||
+		len(dispatcher.requests) != 1 || dispatcher.requests[0].Method != "connectionInfo" ||
+		dispatcher.requests[0].WorkspaceKey != "" || string(dispatcher.requests[0].Params) != "{}" {
+		t.Fatalf("unexpected Desktop negotiation: %s", output.String())
+	}
+}
+
+func TestDesktopToolMetadataRejectsNonObjectsAndUnknownFields(t *testing.T) {
+	dispatcher := &recordingDispatcher{}
+	server := New(dispatcher, "", nil, nil)
+	for _, params := range []string{
+		`{"name":"connectionInfo","arguments":{},"_meta":"bad"}`,
+		`{"name":"connectionInfo","arguments":{},"unrecognized":true}`,
+	} {
+		got := server.handle(context.Background(), wireRequest{Method: "tools/call", Params: json.RawMessage(params)})
+		if got.Error == nil || got.Error.Code != -32602 || len(dispatcher.requests) != 0 {
+			t.Fatal("invalid tool parameters reached dispatcher")
+		}
+	}
+}
+
 func TestDomainFailureNegotiation(t *testing.T) {
 	for _, test := range []struct {
 		version    string
 		structured bool
 	}{
-		{"2024-11-05", false}, {"2025-03-26", false}, {"2025-06-18", true},
+		{"2024-11-05", false}, {"2025-03-26", false}, {"2025-06-18", true}, {"2025-11-25", true},
 	} {
 		t.Run(test.version, func(t *testing.T) {
 			dispatcher := &recordingDispatcher{err: api.Reject("messageConflict")}

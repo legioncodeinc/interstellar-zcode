@@ -12,6 +12,7 @@ type State string
 
 const (
 	StateStarting State = "starting"
+	StateIdle     State = "idle"
 	StateHealthy  State = "healthy"
 	StateDegraded State = "degraded"
 	StatePaused   State = "paused"
@@ -24,6 +25,7 @@ type Readiness string
 const (
 	ReadinessUnknown     Readiness = "unknown"
 	ReadinessStarting    Readiness = "starting"
+	ReadinessIdle        Readiness = "waiting for a crew role"
 	ReadinessReady       Readiness = "ready"
 	ReadinessRecovering  Readiness = "recovering"
 	ReadinessUnavailable Readiness = "unavailable"
@@ -123,7 +125,7 @@ func normalizeSnapshot(s Snapshot) Snapshot {
 
 func validState(s State) State {
 	switch s {
-	case StateHealthy, StateDegraded, StatePaused, StateOffline:
+	case StateHealthy, StateIdle, StateDegraded, StatePaused, StateOffline:
 		return s
 	default:
 		// Unknown and missing state must never look healthy.
@@ -133,7 +135,7 @@ func validState(s State) State {
 
 func validReadiness(r Readiness) Readiness {
 	switch r {
-	case ReadinessStarting, ReadinessReady, ReadinessRecovering, ReadinessUnavailable:
+	case ReadinessStarting, ReadinessIdle, ReadinessReady, ReadinessRecovering, ReadinessUnavailable:
 		return r
 	default:
 		return ReadinessUnknown

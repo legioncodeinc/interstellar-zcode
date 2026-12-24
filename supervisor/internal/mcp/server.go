@@ -21,6 +21,7 @@ var supportedVersions = map[string]string{
 	"2024-11-05": "legacy",
 	"2025-03-26": "legacy",
 	"2025-06-18": "structured",
+	"2025-11-25": "structured",
 }
 
 type Dispatcher interface {
@@ -157,6 +158,9 @@ func (s *Server) handle(ctx context.Context, req wireRequest) wireResponse {
 		var params struct {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
+			// Desktop includes trace and progress metadata. It must never
+			// select a workspace, authorize a caller or enter tool arguments.
+			Metadata map[string]json.RawMessage `json:"_meta,omitempty"`
 		}
 		if err := strictDecode(req.Params, &params); err != nil || !validTool(params.Name) {
 			return protocolError(req.ID, -32602, "Invalid tool call")

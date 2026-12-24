@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/getlantern/systray"
@@ -43,25 +43,54 @@ func logsRoot(stateRoot string) string {
 
 func runTray(ctx context.Context, service *core.Service, stateRoot string, shutdown func()) error {
 	logRoot := logsRoot(stateRoot)
+	presentation := func() tray.Presentation { return tray.Present(readTraySnapshot(ctx, service)) }
 	actions := tray.Actions{
 		ShowSummary: func() {
-			result, _ := service.Handle(ctx, api.Request{Method: "operator_status"})
-			fmt.Println(string(result))
+			p := presentation()
+			lines := []string{p.SummaryTitle, p.ProjectSummary, p.SessionSummary, p.MailSummary, p.LastError}
+			if p.State == tray.StateIdle {
+				lines = append(lines, "", "Waiting for a crew role to claim a session.")
+			}
+			tray.ShowDetails("Interstellar Supervisor", strings.Join(lines, "\n"))
 		},
 		ShowWorkspace: func(key string) {
-			result, _ := service.Handle(ctx, api.Request{Method: "workspace_status", WorkspaceKey: key})
-			fmt.Println(string(result))
+			for _, row := range presentation().Workspaces {
+				if row.Key == key {
+					tray.ShowDetails(row.Title, strings.Join([]string{row.Readiness, row.Lifecycle, row.Compatibility, row.Mail, row.LastError}, "\n"))
+					return
+				}
+			}
+			tray.ShowDetails("Workspace status", "This workspace is no longer available.")
 		},
 		ShowMailbox: func() {
-			result, _ := service.Handle(ctx, api.Request{Method: "operator_status"})
-			fmt.Println(string(result))
+			p := presentation()
+			lines := []string{p.MailSummary}
+			for _, row := range p.Workspaces {
+				if len(lines) >= 16 {
+					lines = append(lines, "", "See Workspaces for individual queues.")
+					break
+				}
+				lines = append(lines, "", row.Title, row.Mail)
+			}
+			tray.ShowDetails("Mailbox status", strings.Join(lines, "\n"))
 		},
 		OpenLogs: func() {
 			if os.MkdirAll(logRoot, 0o700) == nil {
-				_ = exec.Command("open", logRoot).Start()
+				_ = exec.Command("/usr/bin/open", logRoot).Run()
 			}
 		},
-		CheckConnections: func() { go service.Handle(ctx, api.Request{Method: "operator_check"}) },
+		CheckConnections: func() {
+			_, err := service.Handle(ctx, api.Request{Method: "operator_check"})
+			if err != nil {
+				tray.ShowDetails("Check connections", "Check unavailable. "+api.ErrorCode(err))
+				return
+			}
+			message := "Checking claimed sessions. Open Workspaces to see their status."
+			if presentation().State == tray.StateIdle {
+				message = "No crew sessions are claimed. The supervisor is waiting for a role."
+			}
+			tray.ShowDetails("Check connections", message)
+		},
 		PauseRecovery: func() {
 			service.Handle(ctx, api.Request{Method: "operator_pause", Params: json.RawMessage(`{"paused":true}`)})
 		},
@@ -119,6 +148,7 @@ func readTraySnapshot(ctx context.Context, service *core.Service) tray.Snapshot 
 	if len(status.Workspaces) > 0 {
 		result.State = tray.StateHealthy
 	}
+	idle := 0
 	for key, workspace := range status.Workspaces {
 		errorCode := workspace.LastErrorCode
 		if errorCode == "" {
@@ -136,7 +166,17 @@ func readTraySnapshot(ctx context.Context, service *core.Service) tray.Snapshot 
 		if workspace.Health["recovering"] > 0 || workspace.Health["error"] > 0 || errorCode != "" {
 			healthy = false
 		}
-		if healthy && workspace.BindingLabels.Enabled && workspace.BindingLabels.InteractiveCompatible {
+		if workspace.BindingLabels.InteractiveCompatible {
+			row.Compatibility = tray.CompatibilityCompatible
+		}
+		claims, hasRoster := workspace.Roles["total"]
+		if workspace.State == "starting" && hasRoster && claims == 0 && workspace.Health["total"] == 0 &&
+			workspace.BindingLabels.Enabled && workspace.BindingLabels.InteractiveCompatible && errorCode == "" {
+			row.State = tray.StateIdle
+			row.Readiness = tray.ReadinessIdle
+			row.Lifecycle = tray.LifecycleRunning
+			idle++
+		} else if healthy && workspace.BindingLabels.Enabled && workspace.BindingLabels.InteractiveCompatible {
 			row.State = tray.StateHealthy
 			row.Readiness = tray.ReadinessReady
 			row.Lifecycle = tray.LifecycleRunning
@@ -170,6 +210,11 @@ func readTraySnapshot(ctx context.Context, service *core.Service) tray.Snapshot 
 				row.Readiness = tray.ReadinessRecovering
 			}
 		}
+		if service.Paused() {
+			row.Lifecycle = tray.LifecyclePaused
+		} else if !status.LifecycleEnabled {
+			row.Lifecycle = tray.LifecycleStopped
+		}
 		if errorCode != "" {
 			result.LastErrorCode = errorCode
 		}
@@ -178,6 +223,9 @@ func readTraySnapshot(ctx context.Context, service *core.Service) tray.Snapshot 
 		result.PendingMail += workspace.Mailbox.Pending + workspace.Mailbox.PriorityPending
 		result.PriorityMail += workspace.Mailbox.PriorityPending
 		result.Workspaces = append(result.Workspaces, row)
+	}
+	if idle > 0 && idle == len(status.Workspaces) {
+		result.State = tray.StateIdle
 	}
 	if service.Paused() {
 		result.State = tray.StatePaused
