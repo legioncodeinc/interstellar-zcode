@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-24
 **Auditor:** parent orchestrator, following an independent Security CLEAR on the same literal candidate
 **Scope:** `.github/workflows/ci.yml`, `.github/gitleaks-ci.toml`, and `.github/CODEOWNERS`
-**Workflow SHA-256:** `9c5392f8102712a8db855dec787c6e5f691099f22ae1fa86c819c024dc03921`
+**Workflow SHA-256:** `cd94367551949ef018f8544fbbb7d4071e4f1460556b9dbde21f2b3d1ec236c8`
 **Gate verdict:** CLEAR for final Repository Health
 
 ## Summary
@@ -53,7 +53,7 @@ Direct upstream GETs were executed for each literal SHA extracted from the workf
 
 - `actions/checkout@11d5960a326750d5838078e36cf38b85af677262`.
 - `actions/setup-go@40f1582b2485089dde4abd97c1529aa768e1baff`.
-- `gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7`.
+- official release asset `gitleaks_8.30.1_linux_x64.tar.gz`, pinned by API digest `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb`.
 
 The setup-go literal contains `dde7`. The discarded `dde4` alternative is not present. Independent narrow Security on this same workflow returned CLEAR with zero findings.
 
