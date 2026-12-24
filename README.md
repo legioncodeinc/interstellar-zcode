@@ -22,7 +22,7 @@ Give ZCode the people, the playbooks and the gatekeepers it needs to build, and 
 
 The crew's hooks need `node` on PATH. The message relay is optional and is not installed by the plugin; one command registers it, see [crew-router](.zcode/crew-router/README.md).
 
-A real install from this repository has not been run yet. If a step looks different from what you see, [open an issue](https://github.com/legioncodeinc/interstellar-zcode/issues).
+A real plugin install from this repository has not been run yet. If a step looks different from what you see, [open an issue](https://github.com/legioncodeinc/interstellar-zcode/issues).
 
 Open the repository you want to work on and type:
 
@@ -106,8 +106,24 @@ A role's guide is the skill `crew-<role>` and its agent is `crew-<role>`. KIPP's
 | --- | --- | ---: | ---: | ---: | --- |
 | [interstellar-zcode](plugins/interstellar-zcode/README.md) | 0.2.1 | 22 | 10 | 11 | The crew for ZCode: the roles, the crew protocol, the commands, and hooks that name only the events this host has. |
 | [crew-router](.zcode/crew-router/README.md) | 1.2.0 | | | | A bounded stdio MCP relay with route and keepalive tools. Node built-ins, no dependencies, with its own test suite. |
+| [Supervisor](supervisor/README.md) | 0.1.0 | | | | A Go runtime for isolated workspaces, session recovery, crew mail, operator controls, and local status surfaces. |
 
 The [catalog](.claude-plugin/marketplace.json) at the repository root exposes the plugin as its own marketplace, `interstellar-zcode`. The crew files are adapted from the Interstellar Coding plugin, version 3.2.0: renamed and reworded, with nothing else changed. Exactly what that means, and what was left out, is in the [plugin's README](plugins/interstellar-zcode/README.md).
+
+## Install Supervisor from source
+
+Supervisor is a separate Go component, not an additional ZCode plugin. It requires Go 1.25 or later and is currently tested with Go 1.27.4. The native tray, launchd, packaging, and macOS IPC paths target macOS.
+
+```bash
+git clone https://github.com/legioncodeinc/interstellar-zcode.git
+cd interstellar-zcode/supervisor
+GOTOOLCHAIN=local go install ./cmd/supervisor
+supervisor version
+```
+
+Go installs the executable into `GOBIN`, or into `$(go env GOPATH)/bin` when `GOBIN` is unset. Add that directory to your `PATH` if `supervisor` is not found. The version command should print `0.1.0`.
+
+This produces an unsigned local executable. It does not create a signed or notarized application, activate a launchd service, attach to ZCode Desktop, or contact a model provider. See the [Supervisor guide](supervisor/README.md) for architecture, local verification, packaging, and current acceptance boundaries.
 
 ## Learn and build on it
 

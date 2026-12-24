@@ -12,6 +12,10 @@ type VerificationHost interface {
 	VerifyBidirectionalHistory(context.Context) (interactiveCompatible bool, err error)
 }
 
+type verificationHostCloser interface {
+	Close(context.Context) error
+}
+
 type VerificationCheck struct {
 	Name  string `json:"name"`
 	State string `json:"state"`
@@ -41,6 +45,9 @@ func Verify(ctx context.Context, host VerificationHost) (Verification, error) {
 	if host == nil {
 		result.FailureCode = "verificationHostRequired"
 		return result, nil
+	}
+	if closer, ok := host.(verificationHostCloser); ok {
+		defer func() { _ = closer.Close(context.WithoutCancel(ctx)) }()
 	}
 	for index := range result.Checks {
 		result.Checks[index].Code = ""

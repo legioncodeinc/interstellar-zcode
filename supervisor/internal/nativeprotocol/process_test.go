@@ -123,6 +123,9 @@ func TestConnectFixedArgvAndOwnedChildShutdown(t *testing.T) {
 	if connection.Generation() != 9 || connection.Workspace().WorkspaceKey != "ws1_0123456789abcdef0123" {
 		t.Fatal("connection fence or Workspace binding changed")
 	}
+	if connection.PackageVersion() != "0.18.4" {
+		t.Fatalf("package version = %q", connection.PackageVersion())
+	}
 	if err := connection.CheckGeneration(8); errorCode(err) != "staleGeneration" {
 		t.Fatalf("stale generation error = %v", err)
 	}
