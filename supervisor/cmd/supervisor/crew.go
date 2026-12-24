@@ -34,6 +34,9 @@ type crewMember struct {
 func memberFile(key, role string) string { return "projects/" + key + "/crew/" + role + ".json" }
 
 func (d *desktopController) member(key, role string) (crewMember, error) {
+	if !auth.Role(role).Valid() {
+		return crewMember{}, api.Reject("invalidArguments")
+	}
 	var m crewMember
 	if err := d.state.ReadJSON(memberFile(key, role), &m); err != nil {
 		return crewMember{}, err
@@ -108,7 +111,8 @@ func (d *desktopController) startCrew(ctx context.Context, key string) (string, 
 		return "Cannot read workspace.", err
 	}
 	missing := []string{}
-	for _, role := range []string{"TARS", "COOP"} {
+	for _, name := range auth.Roles() {
+		role := string(name)
 		exists := false
 		for _, claim := range actor.Roster().Claims {
 			if claim.Role == role {
@@ -123,13 +127,31 @@ func (d *desktopController) startCrew(ctx context.Context, key string) (string, 
 		}
 	}
 	if len(missing) == 0 {
-		return "TARS and COOP already own sessions. No new tasks or model turns were created.", nil
+		return "All ten roles already own sessions. No new tasks or model turns were created.", nil
 	}
-	prompt := fmt.Sprintf("%s\n%s\n\nStart %s in dedicated ZCode tasks. Each new role gets a local identity and one billable welcome turn. Existing conversations will stay untouched.", b.Workspace.WorkspacePath, modelLabel(model), strings.Join(missing, " and "))
+	var fresh, resumed []string
+	for _, role := range missing {
+		if _, e := d.member(key, role); e == nil {
+			resumed = append(resumed, role)
+		} else if store.IsNotFound(e) {
+			fresh = append(fresh, role)
+		} else {
+			return "Check the existing member record.", e
+		}
+	}
+	prompt := b.Workspace.WorkspacePath + "\n" + modelLabel(model)
+	if len(resumed) > 0 {
+		prompt += "\n\nResume enrollment for " + strings.Join(resumed, ", ") + ". No new welcome prompt."
+	}
+	if len(fresh) > 0 {
+		prompt += fmt.Sprintf("\n\nCreate %d tasks for %s. Each new role gets a local identity and one billable welcome turn.", len(fresh), strings.Join(fresh, ", "))
+	}
 	if tray.Choose("Start Crew", prompt, "Start Crew", nil) < 0 {
 		return "", nil
 	}
-	for _, role := range missing {
+	defer d.showProgress("")
+	for i, role := range missing {
+		d.showProgress(fmt.Sprintf("Starting %s (%d of %d)", role, i+1, len(missing)))
 		step, err := d.startMember(ctx, b, actor, role, model)
 		if err != nil {
 			return role + " stopped during " + step + ".", err
@@ -139,7 +161,7 @@ func (d *desktopController) startCrew(ctx context.Context, key string) (string, 
 	if err != nil {
 		return "Roles were claimed. Recovery is paused.", err
 	}
-	return b.DisplayName + "\nTARS and COOP are enrolled. Check Workspaces for readiness. The new tasks are in your ZCode project.", nil
+	return b.DisplayName + "\nAll ten roles are enrolled. Check Workspaces for readiness. The new tasks are in your ZCode project.", nil
 }
 
 func (d *desktopController) startMember(ctx context.Context, b workspace.Binding, actor *workspace.Actor, role string, model nativeprotocol.ModelSelection) (string, error) {
@@ -198,19 +220,19 @@ func (d *desktopController) startMember(ctx context.Context, b workspace.Binding
 	if err := d.state.ReadJSON(regPath, &reg); err != nil {
 		return "registration lookup", err
 	}
-	if role == "COOP" {
+	observation, err := observeNativeSession(ctx, factory, b, member.Session)
+	if err != nil {
+		return "independent Desktop observation", err
+	}
+	if role != "TARS" {
 		if _, err := bootstrap.DelegationForIdentity(d.state, auth.Identity{WorkspaceKey: key, SessionID: member.Session, Role: reg.Role, PrincipalGeneration: reg.PrincipalGeneration, KeyID: reg.KeyID}); err != nil {
-			if err := d.delegateCoop(ctx, b, reg); err != nil {
+			if err := d.delegateMember(ctx, b, reg); err != nil {
 				return "signed TARS delegation", err
 			}
 			if err := d.state.ReadJSON(regPath, &reg); err != nil {
 				return "child registration", err
 			}
 		}
-	}
-	observation, err := observeNativeSession(ctx, factory, b, member.Session)
-	if err != nil {
-		return "independent Desktop observation", err
 	}
 	if reg.State == auth.PrincipalPendingVerification {
 		reg, err = bootstrap.Confirm(d.state, reg, observation)
@@ -267,15 +289,18 @@ func (d *desktopController) startMember(ctx context.Context, b workspace.Binding
 	return "saving verification", d.state.WriteJSON(regPath, reg)
 }
 
-func (d *desktopController) delegateCoop(ctx context.Context, b workspace.Binding, reg bootstrap.Registration) error {
+func (d *desktopController) delegateMember(ctx context.Context, b workspace.Binding, reg bootstrap.Registration) error {
+	if !reg.Role.Valid() || reg.Role == auth.RoleTARS || reg.WorkspaceKey != b.WorkspaceKey {
+		return api.Reject("delegationRejected")
+	}
 	parent, err := d.member(b.WorkspaceKey, "TARS")
 	if err != nil {
 		return err
 	}
 	req := bootstrap.DelegationRequest{SchemaVersion: 1, Operation: "delegate-principal", WorkspaceKey: b.WorkspaceKey, DelegationID: "deleg_" + reg.PrincipalID,
 		Parent: bootstrap.DelegationParent{PrincipalID: parent.Principal, Role: auth.RoleTARS, SessionID: parent.Session, ClaimGeneration: parent.Generation},
-		Child:  bootstrap.DelegationChild{SessionID: reg.SessionID, Role: auth.RoleCOOP, PrincipalGeneration: reg.PrincipalGeneration, PublicKey: reg.PublicKey, ProofAlgorithm: auth.Algorithm, Scope: "COOP implementation work in this verified project"}}
-	name := "projects/" + b.WorkspaceKey + "/crew/delegate-COOP.json"
+		Child:  bootstrap.DelegationChild{SessionID: reg.SessionID, Role: reg.Role, PrincipalGeneration: reg.PrincipalGeneration, PublicKey: reg.PublicKey, ProofAlgorithm: auth.Algorithm, Scope: string(reg.Role) + " in this verified project: " + crewDuty(reg.Role)}}
+	name := "projects/" + b.WorkspaceKey + "/crew/delegate-" + string(reg.Role) + ".json"
 	if err := d.state.WriteJSON(name, req); err != nil {
 		return err
 	}
@@ -288,13 +313,25 @@ func (d *desktopController) delegateCoop(ctx context.Context, b workspace.Bindin
 		return err
 	}
 	cmd := exec.CommandContext(ctx, exe, "identity", "delegate", "--state-root", d.state.Root(), "--request", filepath.Join(d.state.Root(), name), "--parent-proof", memberIdentity(parent.Principal), "--workspace", b.Workspace.WorkspacePath, "--host-workspace-key", b.Workspace.WorkspaceKey, "--zcode-command", pack.ExecutablePath)
+	var failure bytes.Buffer
+	cmd.Stderr = &failure
 	if err := cmd.Run(); err != nil {
+		switch strings.TrimSpace(failure.String()) {
+		case "delegationRejected: parent native observation is not ready":
+			return api.Reject("parentNotReady")
+		case "delegationRejected: targetUnknown", "targetUnknown":
+			return api.Reject("childNotVisible")
+		case "delegationRejected: parent roster observation is missing":
+			return api.Reject("parentClaimMissing")
+		case "principalProofRejected", "supervisorUnavailable", "staleGeneration", "workspaceScopeRejected":
+			return api.Reject(strings.TrimSpace(failure.String()))
+		}
 		return api.Reject("delegationRejected")
 	}
 	return nil
 }
 
-// checkCrew is an explicit, two-turn operator check. A new nonce identifies
+// checkCrew is an explicit, full-roster operator check. A new nonce identifies
 // each run. The return leg only runs after the first model's exact response.
 func (d *desktopController) checkCrew(ctx context.Context, key string) (string, error) {
 	actor, err := d.manager.Workspace(key)
@@ -305,8 +342,10 @@ func (d *desktopController) checkCrew(ctx context.Context, key string) (string, 
 	if !b.Enabled || !b.InteractiveCompatible {
 		return "Bind this workspace first.", nil
 	}
-	members := make([]crewMember, 2)
-	for i, role := range []string{"TARS", "COOP"} {
+	roles := auth.Roles()
+	members := make([]crewMember, len(roles))
+	for i, r := range roles {
+		role := string(r)
 		m, err := d.member(key, role)
 		if err != nil {
 			return "Start Crew before running this check.", nil
@@ -322,7 +361,7 @@ func (d *desktopController) checkCrew(ctx context.Context, key string) (string, 
 		}
 		members[i] = m
 	}
-	if tray.Choose("Test Crew", b.Workspace.WorkspacePath+"\n\nSend two billable test messages, first from TARS to COOP and then back to TARS. Both sessions must be idle. No files will be requested.", "Run Test", nil) < 0 {
+	if tray.Choose("Test Crew", b.Workspace.WorkspacePath+"\n\nSend ten billable test messages. Each role receives a handoff and passes its reply to the next role. Keep the crew idle until TARS gets the final reply. No files will be requested.", "Run Test", nil) < 0 {
 		return "", nil
 	}
 	for _, m := range members {
@@ -335,9 +374,12 @@ func (d *desktopController) checkCrew(ctx context.Context, key string) (string, 
 		return "Test ID unavailable.", err
 	}
 	marker := nonce[:8]
+	defer d.showProgress("")
+	order := []string{members[0].Role}
 	reply := ""
 	for i, from := range members {
-		to := members[1-i]
+		to := members[(i+1)%len(members)]
+		d.showProgress(fmt.Sprintf("%s → %s (%d of %d)", from.Role, to.Role, i+1, len(members)))
 		expected := to.Role + "_OK_" + marker
 		request := fmt.Sprintf("Interstellar crew verification from %s to %s. %s Do not use tools or edit files. Reply only with %s", from.Role, to.Role, reply, expected)
 		result, err := d.crewCall(ctx, key, from, "route", map[string]any{"targetRole": to.Role, "kind": "handoff", "idempotencyKey": "check-" + nonce + "-" + from.Role, "text": request})
@@ -369,11 +411,12 @@ func (d *desktopController) checkCrew(ctx context.Context, key string) (string, 
 			return to.Role + " reply unconfirmed.", err
 		}
 		reply = expected
+		order = append(order, to.Role)
 	}
-	if err := d.state.WriteJSON("projects/"+key+"/receipts/crew-check.json", map[string]any{"schemaVersion": 1, "observedAt": time.Now().UTC(), "marker": marker, "confirmedReplies": 2, "confirmedMailboxReads": 2, "confirmedDeliveries": 2}); err != nil {
+	if err := d.state.WriteJSON("projects/"+key+"/receipts/crew-check.json", map[string]any{"schemaVersion": 1, "observedAt": time.Now().UTC(), "marker": marker, "confirmedReplies": len(members), "confirmedMailboxReads": len(members), "confirmedDeliveries": len(members), "order": order}); err != nil {
 		return "Crew replied but the result could not be saved.", err
 	}
-	return b.DisplayName + "\n\nTARS → COOP → TARS\nTwo signed deliveries, two mailbox reads and two completed replies.\nTest " + marker, nil
+	return b.DisplayName + "\n\n" + strings.Join(order, " → ") + "\nTen signed deliveries, ten mailbox reads and ten completed replies.\nTest " + marker, nil
 }
 
 // On a service restart each owned role needs a new signed proof. No prompt
@@ -392,7 +435,7 @@ func (d *desktopController) reconnectCrew(ctx context.Context) {
 			continue
 		}
 		for _, claim := range actor.Roster().Claims {
-			if claim.State != "owned" || (claim.Role != "TARS" && claim.Role != "COOP") {
+			if claim.State != "owned" || !auth.Role(claim.Role).Valid() {
 				continue
 			}
 			member, err := d.member(row.Name, claim.Role)

@@ -1,7 +1,10 @@
 package main
 
 import (
+	"github.com/legioncodeinc/interstellar-supervisor/internal/auth"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/nativeprotocol"
+	"github.com/legioncodeinc/interstellar-supervisor/internal/workspace"
+	"strings"
 	"testing"
 )
 
@@ -34,5 +37,25 @@ func TestNewDesktopChallengeBindsExactMarkedTurn(t *testing.T) {
 	}
 	if _, ok := challenge.proof(append(makeTurn(), makeTurn()...)); ok {
 		t.Fatal("duplicate turn counted")
+	}
+}
+
+func TestDesktopWelcomesEveryRegisteredRole(t *testing.T) {
+	seen := map[string]bool{}
+	for i, r := range auth.Roles() {
+		if i == 0 && r != auth.RoleTARS || seen[string(r)] || !workspace.ValidRole(string(r)) || crewDuty(r) == "" {
+			t.Fatalf("invalid crew roster: %q", r)
+		}
+		seen[string(r)] = true
+		q, err := newDesktopChallenge(string(r))
+		if err != nil || !strings.HasPrefix(q.Answer, string(r)+"_READY_") || !strings.Contains(q.Prompt, crewDuty(r)) {
+			t.Fatalf("bad welcome for %s", r)
+		}
+	}
+	if len(seen) != 10 {
+		t.Fatalf("expected ten roles, got %d", len(seen))
+	}
+	if _, err := newDesktopChallenge("visitor"); err == nil {
+		t.Fatal("accepted arbitrary role")
 	}
 }

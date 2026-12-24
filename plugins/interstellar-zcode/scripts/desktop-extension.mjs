@@ -46,31 +46,45 @@ function verifyOperation(op,path,id){
 
 // Keep only non-content, per-task change signals while this operation runs.
 // The extension never pushes, focuses or refreshes a chat on a read.
+const observations = new Map();
 function observe(api,id,log) {
+  // ZCode caps simultaneous conversation subscriptions. Release each
+  // observation as soon as its two update signals arrive. Leave headroom
+  // for the host's own transient lookups on a busy crew.
+  observations.get(id)?.();
+  while(observations.size>=6) observations.values().next().value();
   const handles=[];
-  let initial,changed=false,listed=false;
+  let initial,changed=false,listed=false,timer,closed=false;
   const matches=row=>(row?.session?.sessionId??row?.sessionId??row?.ref?.sessionId)===id;
   const dispose=()=>{
-    for (const h of handles) h?.dispose?.();
+    if(closed)return;
+    closed=true;
+    clearTimeout(timer);
+    observations.delete(id);
+    for (const h of handles) {
+      try { h?.dispose?.(); } catch { /* a disconnected host already dropped its listeners */ }
+    }
   };
+  const complete=()=>{if(listed&&changed)queueMicrotask(dispose);};
   try {
     if(api.onDidChangeList)handles.push(api.onDidChangeList(e=>{
       if(!listed&&e.kind==='delta'&&e.upserted?.some(matches)){
-        listed=true;log('sidebar delta');
+        listed=true;log('sidebar delta');complete();
       }
     },()=>log('list subscription unavailable')));
     if(api.onDidChangeConversation)handles.push(api.onDidChangeConversation({sessionId:id},e=>{
       if(e.sessionId!==id)return;
       if(initial===undefined)initial=e.revision;
       else if(!changed&&initial!==e.revision){
-        changed=true;log('conversation delta');
+        changed=true;log('conversation delta');complete();
       }
-    },()=>log('conversation subscription unavailable')));
+    },()=>{log('conversation subscription unavailable');queueMicrotask(dispose);}));
   } catch { dispose(); return ()=>{}; }
   if(!handles.length)return ()=>{};
-  const timer=setTimeout(dispose,90000);
+  observations.set(id,dispose);
+  timer=setTimeout(dispose,15000);
   timer.unref?.();
-  return ()=>{clearTimeout(timer);dispose();};
+  return dispose;
 }
 
 function reasonCode(value){
@@ -214,4 +228,5 @@ export function activate(ctx){
 }
 export function deactivate(){
   stopped=true;clearTimeout(timer);socket?.destroy();operations.clear();
+  for(const stop of [...observations.values()]) stop();
 }

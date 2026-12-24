@@ -34,3 +34,11 @@ test('only an owned session in its original verified project selects a member', 
   put('binding.json',{...binding,enabled:false});
   assert.equal(read(),null);
 });
+
+import { crewRoles } from './supervisor-client.mjs';
+import { ROLES } from '../hooks/crew-hook.mjs';
+
+test('the signed client covers every installed role and no other names',()=>{
+  assert.deepEqual([...crewRoles].sort(),Object.keys(ROLES).map(s=>s.toUpperCase()).sort());
+  assert.equal(new Set(crewRoles).size,10);
+});

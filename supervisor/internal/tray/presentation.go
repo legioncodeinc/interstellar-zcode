@@ -63,6 +63,9 @@ func Present(snapshot Snapshot) Presentation {
 		PauseTitle:     "Pause lifecycle recovery",
 		PauseTooltip:   "Stop future lifecycle probes and wakes",
 	}
+	if s.Progress != "" {
+		p.SummaryTitle = boundedText(s.Progress, maxLabelRunes)
+	}
 	if s.State == StatePaused {
 		p.PauseTitle = "Resume lifecycle recovery"
 		p.PauseTooltip = "Resume future lifecycle probes and wakes"

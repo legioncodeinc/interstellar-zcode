@@ -53,13 +53,28 @@ func (b *Backend) route(ctx context.Context, authenticated auth.AuthenticatedCon
 	if metadata.State != workspace.ReadyToSend {
 		return nil, api.Reject("invalidMessageTransition")
 	}
-	observation, err := b.observeSession(ctx, actor, workspace.Claim{
-		Role: claim.Role, SessionID: claim.SessionID, ClaimGeneration: claim.ClaimGeneration,
-		ConnectionGeneration: claim.ConnectionGeneration,
-	}, true)
-	if err != nil {
-		b.failBeforeSend(actor, recipient, metadata, err)
-		return nil, err
+	// Validate the recipient with the transport that will actually deliver.
+	// Desktop rechecks it at admission. The lifecycle probe owns the separate
+	// app-server event cursor, which can advance while Desktop is receiving.
+	var observation hostObservation
+	if b.desktop != nil {
+		probe, probeErr := b.desktop.Call(ctx, ipc.DesktopRequest{Action: "inspect", Path: binding.Workspace.WorkspacePath, SessionID: claim.SessionID, RequestID: "inspect-" + metadata.MessageID})
+		if probeErr == nil && probe.SessionID != claim.SessionID {
+			probeErr = api.Reject("desktop-mismatch")
+		}
+		if probeErr == nil && probe.State != "idle" {
+			probeErr = api.Reject("desktop-busy")
+		}
+		if probeErr != nil {
+			b.failBeforeSend(actor, recipient, metadata, api.Reject(nativeprotocol.CodeRuntimeNotReady))
+			return nil, probeErr
+		}
+	} else {
+		observation, err = b.observeSession(ctx, actor, claim, true)
+		if err != nil {
+			b.failBeforeSend(actor, recipient, metadata, err)
+			return nil, err
+		}
 	}
 	current, err = b.transition(actor, workspace.TransitionRequest{
 		MessageID: metadata.MessageID, From: workspace.ReadyToSend, To: workspace.Sending,

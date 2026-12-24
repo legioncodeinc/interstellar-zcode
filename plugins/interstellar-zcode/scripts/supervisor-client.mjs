@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 const home = homedir();
 const root = join(home, "Library/Application Support/Interstellar Supervisor/state");
 const bin = join(home, "Applications/Interstellar Supervisor.app/Contents/MacOS/interstellar-supervisor");
-const roles = new Set(["TARS", "COOP"]);
+export const crewRoles = Object.freeze(["TARS", "KIPP", "CASE", "LADY", "MOON", "OWEL", "COOP", "MURPH", "RANGER", "BRAND"]);
+const roles = new Set(crewRoles);
 
 function record(path) {
   const f = lstatSync(path);

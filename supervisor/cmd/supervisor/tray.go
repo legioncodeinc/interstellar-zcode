@@ -118,6 +118,9 @@ func (d *desktopController) runTray(ctx context.Context, service *core.Service, 
 		defer ticker.Stop()
 		for {
 			snapshot := readTraySnapshot(ctx, service)
+			if p := d.progress.Load(); p != nil {
+				snapshot.Progress = *p
+			}
 			select {
 			case snapshots <- snapshot:
 			default:

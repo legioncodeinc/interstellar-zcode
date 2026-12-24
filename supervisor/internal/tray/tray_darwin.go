@@ -167,13 +167,13 @@ func (m *nativeMenu) applyWorkspace(w WorkspacePresentation) {
 		}
 		m.workspaceMenus[w.Key] = workspace
 		key := w.Key
-		start := root.AddSubMenuItem("Start Crew…", "Start TARS and COOP in this workspace")
+		start := root.AddSubMenuItem("Start Crew…", "Start the missing roles in the ten-person crew")
 		go m.dispatch(start.ClickedCh, func() {
 			if m.actions.StartCrew != nil {
 				m.actions.StartCrew(key)
 			}
 		})
-		test := root.AddSubMenuItem("Test Crew…", "Verify both signed routes with two model replies")
+		test := root.AddSubMenuItem("Test Crew…", "Verify each signed role with ten model replies")
 		go m.dispatch(test.ClickedCh, func() {
 			if m.actions.TestCrew != nil {
 				m.actions.TestCrew(key)

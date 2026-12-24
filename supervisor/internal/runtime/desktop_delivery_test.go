@@ -47,9 +47,13 @@ func TestDesktopDeliveryRequiresUniqueInputAndLiveGeneration(t *testing.T) {
 func TestDisconnectedDesktopCannotSendThroughAnotherHost(t *testing.T) {
 	f := newRuntimeFixture(t)
 	f.backends["a"].desktop = &ipc.Desktop{}
+	reads := f.hosts["a"].messageCalls
 	_, err := f.clients["a:tars"].call(f.ctx, "route", map[string]any{"targetRole": "COOP", "kind": "handoff", "text": "Desktop only", "idempotencyKey": "desktop-only-request"})
 	if err == nil {
 		t.Fatal("reported delivery without Desktop")
+	}
+	if f.hosts["a"].messageCalls != reads {
+		t.Fatal("Desktop admission consumed the health reader cursor")
 	}
 	if len(f.hosts["a"].sentText()) != 0 {
 		t.Fatal("unexpected second transport")

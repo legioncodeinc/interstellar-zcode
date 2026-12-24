@@ -73,10 +73,13 @@ func (b *Backend) delegate(ctx context.Context, authenticated auth.Authenticated
 	if !parentObserved {
 		return nil, api.RejectDetail("delegationRejected", "parent roster observation is missing")
 	}
-	parentObservation, err := b.observeSession(ctx, actor, workspace.Claim{
-		Role: string(request.Parent.Role), SessionID: request.Parent.SessionID,
-		ClaimGeneration: request.Parent.ClaimGeneration, ConnectionGeneration: binding.ConnectionGeneration,
-	}, false)
+	parentClaim := workspace.Claim{Role: string(request.Parent.Role), SessionID: request.Parent.SessionID, ClaimGeneration: request.Parent.ClaimGeneration, ConnectionGeneration: binding.ConnectionGeneration}
+	parentObservation, err := b.observeSession(ctx, actor, parentClaim, false)
+	// Admission requires a fresh ready parent. Recover only an unloaded
+	// owner, never a busy session, and do not submit a model turn.
+	if err == nil && !parentObservation.ready && parentObservation.state.State == "unloaded" {
+		parentObservation, err = b.observeSession(ctx, actor, parentClaim, true)
+	}
 	if err != nil {
 		return nil, api.RejectDetail("delegationRejected", err.Error())
 	}

@@ -82,3 +82,26 @@ test('Desktop change proof is scoped to only the target and contains no content'
  assert.deepEqual(events,['sidebar delta','conversation delta','rejection unspecified']);
  assert.equal(stopped,2);
 });
+
+test('ten consecutive handoffs release both listeners after every update',async()=>{
+  let active=0, peak=0;
+  const sub=()=>{active++;peak=Math.max(peak,active);return {dispose(){active--;}};};
+  for(let n=0;n<10;n++){
+    let index,conversation;
+    const target={...session,sessionId:'sess_crew_'+n};
+    const api={
+      readSession:async()=>({view:'summary',summary:{session:target,status:'idle',availableActions:['sendToSession']}}),
+      onDidChangeList(callback){index=callback;return sub();},
+      onDidChangeConversation({sessionId},callback){conversation=callback;callback({sessionId,revision:0});return sub();},
+      async sendToSession({requestId}){
+        index({kind:'delta',upserted:[{session:target}]});
+        conversation({sessionId:target.sessionId,revision:1});
+        return {requestId,session:target,operation:{session:target,sessionId:target.sessionId,commandId:'command-'+n},admission:'accepted',delivery:'start_now'};
+      },
+      async waitSessions({operations}){return {operations:[{operation:operations[0],status:'completed'}]};}
+    };
+    await perform(api,{...base,sessionId:target.sessionId,requestId:'request-'+n});
+    assert.equal(active,0);
+  }
+  assert.equal(peak,2);
+});

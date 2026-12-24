@@ -21,13 +21,14 @@ import (
 )
 
 type desktopController struct {
-	bridge  *ipc.Desktop
-	service *core.Service
-	state   *store.Store
-	manager *workspace.Manager
-	engine  *auth.Engine
-	config  setup.Config
-	busy    atomic.Bool
+	bridge   *ipc.Desktop
+	service  *core.Service
+	state    *store.Store
+	manager  *workspace.Manager
+	engine   *auth.Engine
+	config   setup.Config
+	busy     atomic.Bool
+	progress atomic.Pointer[string]
 }
 
 func (d *desktopController) perform(parent context.Context, action func(context.Context) (string, error)) {
@@ -36,7 +37,7 @@ func (d *desktopController) perform(parent context.Context, action func(context.
 		return
 	}
 	defer d.busy.Store(false)
-	ctx, cancel := context.WithTimeout(parent, 8*time.Minute)
+	ctx, cancel := context.WithTimeout(parent, 30*time.Minute)
 	defer cancel()
 	result, err := action(ctx)
 	if err != nil {
@@ -181,5 +182,7 @@ func (d *desktopController) bindWorkspace(ctx context.Context) (string, error) {
 	if err = registerOne(d.service, d.state, d.manager, d.engine, d.config, binding, d.bridge); err != nil {
 		return "Binding saved. Service registration failed.", err
 	}
-	return fmt.Sprintf("%s is bound and interactive.\n\nOpen Workspaces → %s → Start Crew to launch TARS and COOP.", binding.DisplayName, binding.DisplayName), nil
+	return fmt.Sprintf("%s is bound and interactive.\n\nOpen Workspaces → %s → Start Crew to launch the full crew.", binding.DisplayName, binding.DisplayName), nil
 }
+
+func (d *desktopController) showProgress(text string) { d.progress.Store(&text) }

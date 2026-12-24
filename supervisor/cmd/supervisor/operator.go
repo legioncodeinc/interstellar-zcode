@@ -481,7 +481,7 @@ func RunIdentity(args []string) error {
 		return previewIdentity(operation, manager, bindingPath, requestPath, sessionID, role, generation)
 	}
 	if operation == "generate" {
-		if sessionID == "" || role != "TARS" && role != "COOP" || generation != 1 {
+		if sessionID == "" || !auth.Role(role).Valid() || generation != 1 {
 			return api.Reject("invalidArguments")
 		}
 		var supplied workspace.Binding
@@ -543,7 +543,7 @@ func previewIdentity(operation string, manager *workspace.Manager, bindingPath, 
 	result := map[string]any{"schemaVersion": 1, "operation": operation, "applied": false, "state": "preview", "desktopObservation": "NOT_RUN", "writes": "NOT_RUN"}
 	switch operation {
 	case "generate":
-		if sessionID == "" || role != "TARS" && role != "COOP" || generation != 1 {
+		if sessionID == "" || !auth.Role(role).Valid() || generation != 1 {
 			return api.Reject("invalidArguments")
 		}
 		var supplied workspace.Binding

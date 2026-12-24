@@ -63,6 +63,7 @@ const (
 // Snapshot is an immutable, metadata-only view of the supervisor. A sender must
 // not modify a Snapshot or its Workspaces slice after publishing it.
 type Snapshot struct {
+	Progress           string
 	State              State
 	Workspaces         []WorkspaceSnapshot
 	ReadySessions      int

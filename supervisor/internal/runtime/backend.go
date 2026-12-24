@@ -64,6 +64,7 @@ type Backend struct {
 	verifyActivation func(context.Context, workspace.ClaimEvidence) error
 	now              func() time.Time
 
+	eventReadMu    sync.Mutex
 	hostMu         sync.Mutex
 	host           Host
 	hostGeneration uint64
