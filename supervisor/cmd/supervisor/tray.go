@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/getlantern/systray"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/api"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/core"
 	"github.com/legioncodeinc/interstellar-supervisor/internal/tray"
@@ -47,6 +46,11 @@ func (d *desktopController) runTray(ctx context.Context, service *core.Service, 
 	go d.reconnectCrew(ctx)
 	presentation := func() tray.Presentation { return tray.Present(readTraySnapshot(ctx, service)) }
 	actions := tray.Actions{
+		OpenMember: func(key, role string, generation uint64) {
+			if err := d.openCrewMember(ctx, key, role, generation); err != nil {
+				tray.ShowDetails("Couldn’t open "+role, "Check the workspace and ZCode connection. "+api.ErrorCode(err))
+			}
+		},
 		BindWorkspace: func() { d.perform(ctx, d.bindWorkspace) },
 		TestCrew: func(key string) {
 			d.perform(ctx, func(ctx context.Context) (string, error) { return d.checkCrew(ctx, key) })
@@ -77,7 +81,7 @@ func (d *desktopController) runTray(ctx context.Context, service *core.Service, 
 			lines := []string{p.MailSummary}
 			for _, row := range p.Workspaces {
 				if len(lines) >= 16 {
-					lines = append(lines, "", "See Workspaces for individual queues.")
+					lines = append(lines, "", "Use the gear menu for workspace details.")
 					break
 				}
 				lines = append(lines, "", row.Title, row.Mail, row.LastDelivery)
@@ -95,7 +99,7 @@ func (d *desktopController) runTray(ctx context.Context, service *core.Service, 
 				tray.ShowDetails("Check connections", "Check unavailable. "+api.ErrorCode(err))
 				return
 			}
-			message := "Checking claimed sessions. Open Workspaces to see their status."
+			message := "Checking claimed sessions. Select the workspace to see the crew’s status."
 			if presentation().State == tray.StateIdle {
 				message = "No crew sessions are claimed. The supervisor is waiting for a role."
 			}
@@ -118,6 +122,7 @@ func (d *desktopController) runTray(ctx context.Context, service *core.Service, 
 		defer ticker.Stop()
 		for {
 			snapshot := readTraySnapshot(ctx, service)
+			d.populateCrew(&snapshot, time.Now())
 			if p := d.progress.Load(); p != nil {
 				snapshot.Progress = *p
 			}
@@ -137,7 +142,7 @@ func (d *desktopController) runTray(ctx context.Context, service *core.Service, 
 	go func() {
 		select {
 		case <-ctx.Done():
-			systray.Quit()
+			tray.Quit()
 		case <-runFinished:
 		}
 	}()

@@ -6,7 +6,7 @@ void supervisorDetails(const char *title, const char *details) {
         NSString *body = [NSString stringWithUTF8String:details];
         dispatch_async(dispatch_get_main_queue(), ^{
             NSAlert *panel = [[NSAlert alloc] init];
-            panel.icon = [NSImage imageWithSystemSymbolName:@"person.2.circle" accessibilityDescription:@"Interstellar Supervisor"];
+            panel.icon = NSApp.applicationIconImage;
             panel.messageText = heading;
             panel.informativeText = body;
             [panel addButtonWithTitle:@"OK"];
@@ -22,7 +22,7 @@ int supervisorChoose(const char *title, const char *details, const char *button,
     dispatch_sync(dispatch_get_main_queue(), ^{
         @autoreleasepool {
             NSAlert *panel = [[NSAlert alloc] init];
-            panel.icon = [NSImage imageWithSystemSymbolName:@"person.2.circle" accessibilityDescription:@"Interstellar Supervisor"];
+            panel.icon = NSApp.applicationIconImage;
             panel.messageText = [NSString stringWithUTF8String:title];
             panel.informativeText = [NSString stringWithUTF8String:details];
             [panel addButtonWithTitle:[NSString stringWithUTF8String:button]];

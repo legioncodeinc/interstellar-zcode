@@ -84,9 +84,15 @@ To update later: edit the source, bump the version in `.zcode-plugin/plugin.json
 
 The Desktop extension requests **Read and change sessions** (`sessions.write`). In ZCode, open the command center and choose **Reload extensions** after updating the plugin. If Interstellar shows **Needs permission**, use **Grant**. Leave your current tasks open. Session access is managed by ZCode. The supervisor never writes ZCode’s grant records.
 
-Create a task in a trusted ZCode project. Use the Supervisor menu bar icon to select **Bind Workspace…**, choose the project and model, and confirm one verification turn. Under **Workspaces** choose the project and **Start Crew…**. This starts only the missing roles in the ten-role crew. TARS delegates each child separately. Each role has its own identity and a dedicated task. The role hook supplies the signed message client only to an enrolled task.
+1. Open a trusted local folder in ZCode and let a first task finish. Keep ZCode open.
+2. Click the orbit in the macOS menu bar, then **Bind Workspace**. Choose the project, select a model and click **Verify and Bind** to authorize one billable verification turn.
+3. Select that project from the folder dropdown and click **Start Crew**. Review the missing roles before confirming. Each gets a dedicated task and identity. TARS delegates each child separately.
+4. Click a crew member to open its existing conversation. The Supervisor checks the selected workspace, role and current claim. Opening a chat never submits a message. A gray dot means the role is unclaimed or its state is unknown.
+5. With all ten enrolled, **Test Crew** sends ten billable verification messages after confirmation. Each step checks the signed delivery, recipient mailbox and expected reply before moving on. The final reply returns to TARS. Recent handoffs show confirmed deliveries.
 
-**Test Crew…** checks each signed route and mailbox with ten model replies, one per role, returning to TARS. **Check connections** performs recovery without a model prompt. A global MCP connection alone grants no crew authority.
+**Pause Recovery** suspends automatic recovery across workspaces. Click **Resume Recovery** to re-enable it. Use the gear for supervisor and workspace details, mailbox status, connection checks, crew actions and quit. **Logs** opens the local log folder. The orbit moves while the supervisor is working, pulses during recovery, and shows pause or error symbols when applicable. Reduce Motion keeps it still.
+
+The role hook supplies the signed message client only to an enrolled task. **Check Connections** runs without a model prompt. A global MCP connection alone grants no crew authority.
 
 For new tasks and messages the supervisor calls the Desktop extension over a private local socket. The extension checks the registered workspace, calls ZCode’s session API, and checks the returned operation. Task creation and handoffs stop if the extension is missing, access was revoked or the selected task is busy. Check the existing task and the mailbox before trying again if delivery is uncertain. The supervisor does not send a second copy through a standalone app server.
 

@@ -11,6 +11,7 @@ import "C"
 import (
 	"net"
 	"os"
+	"syscall"
 )
 
 func sameUser(conn *net.UnixConn) bool {
@@ -25,4 +26,18 @@ func sameUser(conn *net.UnixConn) bool {
 		valid = C.getpeereid(C.int(fd), &uid, &gid) == 0 && int(uid) == os.Geteuid()
 	})
 	return controlErr == nil && valid
+}
+
+func peerAlive(c *net.UnixConn) bool {
+	raw, err := c.SyscallConn()
+	if err != nil {
+		return false
+	}
+	alive := false
+	err = raw.Control(func(fd uintptr) {
+		var b [1]byte
+		n, _, e := syscall.Recvfrom(int(fd), b[:], syscall.MSG_DONTWAIT|syscall.MSG_PEEK)
+		alive = n > 0 || e == syscall.EAGAIN
+	})
+	return err == nil && alive
 }

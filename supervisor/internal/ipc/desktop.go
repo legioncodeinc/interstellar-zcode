@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/legioncodeinc/interstellar-supervisor/internal/api"
@@ -24,6 +25,7 @@ type Desktop struct {
 	mu       sync.Mutex
 	listener *net.UnixListener
 	peer     *net.UnixConn
+	attached atomic.Pointer[net.UnixConn]
 	reader   *bufio.Reader
 	secret   []byte
 	keyFile  string
@@ -139,6 +141,7 @@ func (d *Desktop) attach(c *net.UnixConn) bool {
 		d.peer.Close()
 	}
 	d.peer = c
+	d.attached.Store(c)
 	d.reader = r
 	return true
 }
@@ -153,6 +156,7 @@ func (d *Desktop) Close() {
 	if d.peer != nil {
 		d.peer.Close()
 		d.peer = nil
+		d.attached.Store(nil)
 	}
 	_ = os.Remove(d.keyFile)
 }
@@ -188,6 +192,7 @@ func (d *Desktop) Call(ctx context.Context, req DesktopRequest) (DesktopReply, e
 	if err != nil {
 		d.peer.Close()
 		d.peer = nil
+		d.attached.Store(nil)
 		return DesktopReply{}, api.Reject("desktopOutcomeUnknown")
 	}
 	d.peer.SetDeadline(time.Time{})
@@ -232,4 +237,14 @@ func (d *Desktop) WaitForOperation(ctx context.Context, path, id, command, expec
 			return api.Reject("desktop-unconfirmed")
 		}
 	}
+}
+
+// Connected checks the authenticated socket, without waiting behind a provider
+// turn, consuming a reply or sending a probe to Desktop.
+func (d *Desktop) Connected() bool {
+	if d == nil {
+		return false
+	}
+	peer := d.attached.Load()
+	return peer != nil && peerAlive(peer)
 }

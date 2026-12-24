@@ -182,7 +182,7 @@ func (d *desktopController) bindWorkspace(ctx context.Context) (string, error) {
 	if err = registerOne(d.service, d.state, d.manager, d.engine, d.config, binding, d.bridge); err != nil {
 		return "Binding saved. Service registration failed.", err
 	}
-	return fmt.Sprintf("%s is bound and interactive.\n\nOpen Workspaces → %s → Start Crew to launch the full crew.", binding.DisplayName, binding.DisplayName), nil
+	return fmt.Sprintf("%s is bound and interactive.\n\nChoose %s in the Supervisor popover and click Start Crew.", binding.DisplayName, binding.DisplayName), nil
 }
 
 func (d *desktopController) showProgress(text string) { d.progress.Store(&text) }

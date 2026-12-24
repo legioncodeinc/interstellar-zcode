@@ -602,3 +602,42 @@ func (actor *Actor) MessageMetadata(messageID string) (MessageMetadata, error) {
 	}
 	return Metadata(message), nil
 }
+
+// Handoff exposes only confirmed routing metadata. The caller never gets an
+// operation ID, session ID, prompt or transcript.
+type Handoff struct {
+	From, To string
+	At       time.Time
+}
+
+func (actor *Actor) RecentHandoffs() []Handoff {
+	actor.mu.Lock()
+	defer actor.mu.Unlock()
+	recent := make([]Handoff, 0, 2)
+	for _, m := range actor.messages {
+		if m.State != Delivered || m.Receipt == nil || !m.Receipt.Confirmed || !ValidRole(m.Sender) || !ValidRole(m.TargetRole) {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339Nano, m.Receipt.AcknowledgedAt)
+		if err != nil {
+			continue
+		}
+		row := Handoff{m.Sender, m.TargetRole, at}
+		idx := sort.Search(len(recent), func(i int) bool {
+			x := recent[i]
+			if x.At.Equal(at) {
+				return x.From+x.To >= row.From+row.To
+			}
+			return x.At.Before(at)
+		})
+		if idx >= 2 {
+			continue
+		}
+		if len(recent) < 2 {
+			recent = append(recent, Handoff{})
+		}
+		copy(recent[idx+1:], recent[idx:])
+		recent[idx] = row
+	}
+	return recent
+}

@@ -34,6 +34,23 @@ test('a signed request reaches one exact Desktop owner and wait never resends it
  await assert.rejects(perform(api,{...base,action:'wait',commandId:'op-1',prompt:'MISSING'}),{code:'mismatch'});
  assert.equal(sent.length,1);
 });
+test('open targets only a validated existing Desktop session and never starts a turn',async()=>{
+ const {api,sent}=fixture();
+ const opened=[];
+ api.openSession=async input=>{opened.push(input);return {status:'opened',session};};
+ const args={path,sessionId:session.sessionId,action:'open',requestId:base.requestId};
+ assert.deepEqual(await perform(api,args),{state:'opened',sessionId:session.sessionId});
+ await assert.rejects(perform(api,{...args,sessionId:'sess_other'}));
+ await assert.rejects(perform(api,{...args,prompt:'unexpected'}));
+ const original=api.readSession;
+ for(const delta of [{archived:true},{availableActions:[]},{session:{...session,workspacePath:'/elsewhere'}}]){
+   api.readSession=async input=>{const row=await original(input);Object.assign(row.summary,delta);return row;};
+   await assert.rejects(perform(api,args));
+ }
+ assert.deepEqual(opened,[{session}]);
+ assert.deepEqual(sent,[]);
+});
+
 test('creation binds to the exact registered project and model',async()=>{
  const {api,sent}=fixture();
  await perform(api,{...base,action:'create',anchorId:session.sessionId,model:'provider/model$low'});

@@ -161,7 +161,7 @@ func (d *desktopController) startCrew(ctx context.Context, key string) (string, 
 	if err != nil {
 		return "Roles were claimed. Recovery is paused.", err
 	}
-	return b.DisplayName + "\nAll ten roles are enrolled. Check Workspaces for readiness. The new tasks are in your ZCode project.", nil
+	return b.DisplayName + "\nAll ten roles are enrolled. Check the status dots in the crew grid. The new tasks are in your ZCode project.", nil
 }
 
 func (d *desktopController) startMember(ctx context.Context, b workspace.Binding, actor *workspace.Actor, role string, model nativeprotocol.ModelSelection) (string, error) {

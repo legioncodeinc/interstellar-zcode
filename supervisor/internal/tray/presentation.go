@@ -9,6 +9,7 @@ import (
 // Implementations should enqueue work and return promptly rather than blocking
 // a menu event. CheckConnections must not send a prompt or create a model turn.
 type Actions struct {
+	OpenMember       func(workspaceKey, role string, generation uint64)
 	BindWorkspace    func()
 	StartCrew        func(string)
 	TestCrew         func(string)

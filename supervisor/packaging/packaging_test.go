@@ -86,7 +86,7 @@ func fixtureSource(t *testing.T, buildNumber int) string {
 	for _, name := range []string{"LICENSE.txt", "THIRD_PARTY_NOTICES.txt", "LICENSE-APACHE-2.0.txt"} {
 		copyFixture(t, filepath.Join(repositoryModule, "packaging", name), filepath.Join(root, "packaging", name))
 	}
-	for _, name := range []string{"starting.png", "healthy.png", "degraded.png", "paused.png", "offline.png"} {
+	for _, name := range []string{"Interstellar.icns", "starting.png", "healthy.png", "degraded.png", "paused.png", "offline.png"} {
 		copyFixture(t, filepath.Join(repositoryModule, "internal", "tray", "assets", name), filepath.Join(root, "internal", "tray", "assets", name))
 	}
 	return root

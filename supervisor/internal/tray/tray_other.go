@@ -6,6 +6,7 @@ import "errors"
 
 // ShowDetails is unreachable when Run rejects an unsupported platform.
 func ShowDetails(string, string) {}
+func Quit()                      {}
 
 // Run reports that native tray presentation is only available on macOS.
 // Headless snapshot cloning and Present remain available on every platform.

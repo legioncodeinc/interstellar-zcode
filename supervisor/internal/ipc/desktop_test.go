@@ -50,7 +50,7 @@ func TestDesktopLocalAdapter(t *testing.T) {
 		d.mu.Lock()
 		connected := d.peer != nil
 		d.mu.Unlock()
-		if connected {
+		if connected && d.Connected() {
 			break
 		}
 		select {
@@ -78,6 +78,9 @@ func TestDesktopLocalAdapter(t *testing.T) {
 	}
 	if _, err := d.Call(ctx, r); api.ErrorCode(err) != "desktopDisconnected" {
 		t.Fatal("unknown operation was replayed")
+	}
+	if d.Connected() {
+		t.Fatal("closed extension still connected")
 	}
 }
 
@@ -115,8 +118,8 @@ func TestDesktopExtensionLocalHandshake(t *testing.T) {
 const {activate}=await import(process.argv[1]);
 const path=process.env.HOME;
 activate({sessions:{async readSession({sessionId}){
-return {view:"summary", summary:{status:"idle",session:{sessionId,workspacePath:path,kind:"app"}}}
-}},log:{info(){},warn(){}}});
+return {view:"summary", summary:{status:"idle",availableActions:["openSession"],session:{sessionId,workspacePath:path,kind:"app"}}}
+},async openSession({session}){return {status:"opened",session}}},log:{info(){},warn(){}}});
 `, file)
 	cmd.Env = []string{"HOME=" + home}
 	if err = cmd.Start(); err != nil {
@@ -139,5 +142,10 @@ return {view:"summary", summary:{status:"idle",session:{sessionId,workspacePath:
 	got, err := d.Call(ctx, DesktopRequest{Action: "inspect", RequestID: "inspect-1234", SessionID: "sess_test", Path: home})
 	if err != nil || got.State != "idle" || got.SessionID != "sess_test" {
 		t.Fatalf("unexpected local extension result: %v %v", got, err)
+	}
+
+	opened, err := d.Call(ctx, DesktopRequest{Action: "open", RequestID: "open-1234", SessionID: "sess_test", Path: home})
+	if err != nil || opened.State != "opened" || opened.SessionID != "sess_test" {
+		t.Fatalf("open failed: %+v %v", opened, err)
 	}
 }

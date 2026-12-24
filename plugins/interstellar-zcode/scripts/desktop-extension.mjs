@@ -122,6 +122,15 @@ async function sendDesktop(api,row,key,prompt,log) {
 export async function perform(api,request,log=()=>{}) {
   const {action,path,anchorId,sessionId:id,requestId:key,prompt,commandId,model}=request;
   if (!requestId.test(key)||typeof path!=='string'||!isAbsolute(path)||realpathSync(path)!==path)reject('mismatch');
+  if(action==='open'){
+    if(prompt!==undefined||commandId!==undefined||anchorId!==undefined||model!==undefined)reject('invalid-input');
+    const row=await readTarget(api,path,id);
+    if(!row.availableActions?.includes('openSession')||!api.openSession)reject('forbidden');
+    const result=await api.openSession({session:row.session});
+    if(result.status!=='opened')reject('rejected');
+    if(result.session)exact(result.session,path,id);
+    return {sessionId:id,state:'opened'};
+  }
   if(action==='inspect'){
     const row=await readTarget(api,path,id);
     return {sessionId:id,state:row.status};
