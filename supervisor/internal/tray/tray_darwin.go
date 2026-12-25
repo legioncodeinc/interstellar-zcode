@@ -72,8 +72,8 @@ func ISAction(action, key, role *C.char, generation C.ulonglong) {
 		if a.OpenMember != nil && workspace != "" && member != "" && generation > 0 {
 			go a.OpenMember(workspace, member, uint64(generation))
 		}
-	case "start", "test", "workspace":
-		f := map[string]func(string){"start": a.StartCrew, "test": a.TestCrew, "workspace": a.ShowWorkspace}[op]
+	case "start", "test", "workspace", "remove":
+		f := map[string]func(string){"start": a.StartCrew, "test": a.TestCrew, "workspace": a.ShowWorkspace, "remove": a.RemoveWorkspace}[op]
 		if f != nil && workspace != "" {
 			go f(workspace)
 		}

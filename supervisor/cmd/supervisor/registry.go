@@ -52,9 +52,7 @@ func registerWorkspaces(service *core.Service, stateRoot string, config setup.Co
 	if err != nil && !store.IsNotFound(err) {
 		return nil, nil, nil, api.Reject("storageRejected")
 	}
-	if len(projects) > config.WorkspaceLimit {
-		return nil, nil, nil, api.Reject("workspaceLimitExceeded")
-	}
+	managed := 0
 	for _, project := range projects {
 		if !project.Directory {
 			continue
@@ -62,6 +60,14 @@ func registerWorkspaces(service *core.Service, stateRoot string, config setup.Co
 		binding, err := manager.Binding(project.Name)
 		if err != nil {
 			return nil, nil, nil, api.Reject("storageRejected")
+		}
+		if binding.UnmanagedAt != "" {
+			engine.DisableWorkspace(binding.WorkspaceKey)
+			continue
+		}
+		managed++
+		if managed > config.WorkspaceLimit {
+			return nil, nil, nil, api.Reject("workspaceLimitExceeded")
 		}
 		if err := registerOne(service, state, manager, engine, config, binding, bridge); err != nil {
 			return nil, nil, nil, err
@@ -150,6 +156,10 @@ func safeAuthError(err error) error {
 }
 
 func registerOne(service *core.Service, state *store.Store, manager *workspace.Manager, engine *auth.Engine, config setup.Config, binding workspace.Binding, bridge *ipc.Desktop) error {
+	return registerPrepared(service, state, manager, engine, config, binding, bridge, nil)
+}
+
+func registerPrepared(service *core.Service, state *store.Store, manager *workspace.Manager, engine *auth.Engine, config setup.Config, binding workspace.Binding, bridge *ipc.Desktop, prepare func() error) error {
 	selection := modelSelection(state, binding.WorkspaceKey)
 	host := hostFactory(config.ZCode.CLICommand)
 	var durable durableHostPackage
@@ -171,7 +181,7 @@ func registerOne(service *core.Service, state *store.Store, manager *workspace.M
 	if err != nil {
 		return err
 	}
-	if err := service.Register(binding.WorkspaceKey, backend); err != nil {
+	if err := service.RegisterPrepared(binding.WorkspaceKey, backend, prepare); err != nil {
 		return err
 	}
 	return nil

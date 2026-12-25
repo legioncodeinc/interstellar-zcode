@@ -168,3 +168,45 @@ func TestRecipientCanCheckRosterDuringDesktopAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDetachFencesRequestsAndProbes(t *testing.T) {
+	ctx := context.Background()
+	s := NewService(nil)
+	defer s.Close(ctx)
+	a := &testBackend{dispatchStarted: make(chan struct{}), releaseDispatch: make(chan struct{})}
+	b := &testBackend{}
+	if s.Register("a", a) != nil || s.Register("b", b) != nil {
+		t.Fatal("registration failed")
+	}
+	done := make(chan error, 1)
+	go func() { _, err := s.Handle(ctx, api.Request{Method: "route", WorkspaceKey: "a"}); done <- err }()
+	<-a.dispatchStarted
+	removed := false
+	persist := func() error { removed = true; return nil }
+	if err := s.Detach(ctx, "a", persist); api.ErrorCode(err) != "workspaceBusy" || removed {
+		t.Fatal("in-flight delivery did not block removal")
+	}
+	close(a.releaseDispatch)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Detach(ctx, "a", func() error { return api.Reject("storageRejected") }); err == nil {
+		t.Fatal("storage failure hidden")
+	}
+	if err := s.Detach(ctx, "a", persist); err != nil || !removed {
+		t.Fatal("removal failed", err)
+	}
+	if _, err := s.Handle(ctx, api.Request{Method: "role_list", WorkspaceKey: "a"}); api.ErrorCode(err) != "workspaceUnknown" {
+		t.Fatal("retired roster exposed")
+	}
+	s.probeAll(ctx)
+	if a.probes != 0 || b.probes != 1 {
+		t.Fatal("wrong workspace recovered")
+	}
+	if err := s.RegisterPrepared("a", &testBackend{}, func() error { return api.Reject("storageRejected") }); err == nil {
+		t.Fatal("published unverified rebind")
+	}
+	if err := s.Register("a", &testBackend{}); err != nil {
+		t.Fatal(err)
+	}
+}

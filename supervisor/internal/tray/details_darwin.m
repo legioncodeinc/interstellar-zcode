@@ -27,6 +27,12 @@ int supervisorChoose(const char *title, const char *details, const char *button,
             panel.informativeText = [NSString stringWithUTF8String:details];
             [panel addButtonWithTitle:[NSString stringWithUTF8String:button]];
             [panel addButtonWithTitle:@"Cancel"];
+            if ([panel.buttons.firstObject.title isEqualToString:@"Remove from Management"]) {
+                panel.alertStyle = NSAlertStyleWarning;
+                panel.buttons.firstObject.hasDestructiveAction = YES;
+                panel.buttons.firstObject.keyEquivalent = @"";
+                panel.buttons.lastObject.keyEquivalent = @"\r";
+            }
             NSPopUpButton *picker = nil;
             if (*items) {
                 picker = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0,0,470,30) pullsDown:NO];

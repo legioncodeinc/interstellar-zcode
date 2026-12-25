@@ -53,6 +53,8 @@ type Service struct {
 }
 
 type workspaceSlot struct {
+	gate    sync.RWMutex // fences admitted requests and probes from removal
+	retired bool
 	backend Backend
 	mu      sync.Mutex
 }
@@ -114,6 +116,12 @@ func (s *Service) isClosed() bool {
 }
 
 func (s *Service) Register(key string, backend Backend) error {
+	return s.RegisterPrepared(key, backend, nil)
+}
+
+// RegisterPrepared publishes the backend only after the local operator has
+// committed a verified rebind. No MCP request can call this transition.
+func (s *Service) RegisterPrepared(key string, backend Backend, prepare func() error) error {
 	if key == "" || backend == nil {
 		return api.Reject("workspaceUnknown")
 	}
@@ -124,6 +132,11 @@ func (s *Service) Register(key string, backend Backend) error {
 	}
 	if _, exists := s.workspaces[key]; exists {
 		return api.Reject("workspaceConflict")
+	}
+	if prepare != nil {
+		if err := prepare(); err != nil {
+			return err
+		}
 	}
 	s.workspaces[key] = &workspaceSlot{backend: backend}
 	return nil
@@ -203,6 +216,11 @@ func (s *Service) Handle(ctx context.Context, req api.Request) (json.RawMessage,
 	if req.Method != "role_list" {
 		slot.mu.Lock()
 		defer slot.mu.Unlock()
+	}
+	slot.gate.RLock()
+	defer slot.gate.RUnlock()
+	if slot.retired {
+		return nil, api.Reject("workspaceDisabled")
 	}
 	return slot.backend.Dispatch(ctx, req)
 }
@@ -321,16 +339,16 @@ func (s *Service) probeAll(ctx context.Context) {
 
 func (s *Service) runProbe(ctx context.Context) {
 	s.mu.RLock()
-	backends := make([]Backend, 0, len(s.workspaces))
+	slots := make([]*workspaceSlot, 0, len(s.workspaces))
 	for _, slot := range s.workspaces {
-		backends = append(backends, slot.backend)
+		slots = append(slots, slot)
 	}
 	s.mu.RUnlock()
 	sem := make(chan struct{}, 10)
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	for _, backend := range backends {
-		probe, ok := backend.(LifecycleBackend)
+	for _, slot := range slots {
+		probe, ok := slot.backend.(LifecycleBackend)
 		if !ok {
 			continue
 		}
@@ -343,7 +361,11 @@ func (s *Service) runProbe(ctx context.Context) {
 		go func(probe LifecycleBackend) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			probe.Probe(ctx)
+			slot.gate.RLock()
+			defer slot.gate.RUnlock()
+			if !slot.retired {
+				probe.Probe(ctx)
+			}
 		}(probe)
 	}
 }
@@ -402,4 +424,39 @@ func (s *Service) CheckCrewReply(ctx context.Context, key, session, input, expec
 		return api.Reject("unsupportedCapability")
 	}
 	return host.CheckCrewReply(ctx, session, input, expected)
+}
+
+// Detach is reserved for the native operator. Never queue removal behind a
+// delivery, or let a previously queued call resume on a replacement backend.
+func (s *Service) Detach(ctx context.Context, key string, persist func() error) error {
+	s.mu.RLock()
+	slot := s.workspaces[key]
+	s.mu.RUnlock()
+	if slot == nil || persist == nil {
+		return api.Reject("workspaceUnknown")
+	}
+	if !slot.mu.TryLock() {
+		return api.Reject("workspaceBusy")
+	}
+	defer slot.mu.Unlock()
+	// Allow the last background probe to finish. Block further snapshots of
+	// authority until the binding and per-workspace authentication are fenced.
+	slot.gate.Lock()
+	defer slot.gate.Unlock()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	s.mu.Lock()
+	if s.closed || slot.retired || s.workspaces[key] != slot {
+		s.mu.Unlock()
+		return api.Reject("workspaceDisabled")
+	}
+	if err := persist(); err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	slot.retired = true
+	delete(s.workspaces, key)
+	s.mu.Unlock()
+	return slot.backend.Close(ctx)
 }

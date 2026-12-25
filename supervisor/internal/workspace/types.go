@@ -190,6 +190,7 @@ type Workspace struct {
 }
 
 type Binding struct {
+	UnmanagedAt           string            `json:"unmanagedAt,omitempty"`
 	SchemaVersion         int               `json:"schemaVersion"`
 	WorkspaceKey          string            `json:"workspaceKey"`
 	CanonicalIdentity     CanonicalIdentity `json:"canonicalIdentity"`
@@ -251,6 +252,11 @@ func validateBinding(binding Binding) error {
 	}
 	if binding.Workspace.WorkspacePath == "" || !filepath.IsAbs(binding.Workspace.WorkspacePath) || binding.WorkspacePathHash != HashString(binding.Workspace.WorkspacePath) {
 		return fmt.Errorf("%w: binding workspace evidence", ErrInvalidInput)
+	}
+	if binding.UnmanagedAt != "" {
+		if _, err := time.Parse(time.RFC3339Nano, binding.UnmanagedAt); err != nil || binding.Enabled || !binding.InteractiveCompatible || binding.ConnectionGeneration == 0 {
+			return ErrWorkspaceVerification
+		}
 	}
 	if binding.Enabled && !binding.InteractiveCompatible {
 		return fmt.Errorf("%w: enabled binding lacks compatibility", ErrInvalidInput)

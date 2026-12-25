@@ -140,3 +140,25 @@ test("the installed hook shape rechecks connectivity, blocks fallback, and recov
   rmSync(f.project,{recursive:true});
   assert.match(prompt("/coop"),/enrollment-missing/);
 });
+
+test("explicit removal overrides a remembered role only in the verified workspace", t=>{
+  const f=fixture(t);
+  f.enroll();
+  const dir=join(f.home,".interstellar/interstellar-zcode/loaded-roles");
+  mkdirSync(dir,{recursive:true});
+  writeFileSync(join(dir,enrollmentMarker(f.session)),"1\n");
+  const off={...f.binding,enabled:false,unmanagedAt:new Date().toISOString()};
+  f.put("binding.json",off);
+  let calls=0;
+  const probe=()=>verifyEnrollment(f.lookup(),()=>{calls++;return f.live;});
+  assert.deepEqual(probe(),{mode:"plugin-only",reason:"workspace-unmanaged"});
+  assert.equal(enrollment(f.session,f.home,f.env,f.state,"darwin").mode,"disconnected");
+  for(const delta of [{enabled:true},{unmanagedAt:undefined},{unmanagedAt:"bad"},{interactiveCompatible:false}]){
+    f.put("binding.json",{...off,...delta});
+    assert.equal(probe().mode,"disconnected");
+  }
+  assert.equal(calls,0);
+  f.put("binding.json",f.binding);
+  assert.equal(probe().mode,"supervised");
+  assert.equal(calls,1);
+});
