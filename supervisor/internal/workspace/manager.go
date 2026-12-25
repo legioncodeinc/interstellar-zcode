@@ -181,6 +181,9 @@ func (manager *Manager) Bind(input BindInput) (Binding, error) {
 			existing.WorkspacePathHash != binding.WorkspacePathHash {
 			return Binding{}, ErrWorkspaceCollision
 		}
+		if existing.UnmanagedAt != "" {
+			return Binding{}, ErrWorkspaceDisabled
+		}
 		return existing, nil
 	}
 	if !store.IsNotFound(err) {
@@ -193,7 +196,13 @@ func (manager *Manager) Bind(input BindInput) (Binding, error) {
 	registered := 0
 	for _, project := range projects {
 		if project.Directory {
-			registered++
+			prior, e := manager.loadBinding(project.Name)
+			if e != nil {
+				return Binding{}, e
+			}
+			if prior.UnmanagedAt == "" {
+				registered++
+			}
 		}
 	}
 	if registered >= normalizeLimits(manager.limits).MaxWorkspaces {

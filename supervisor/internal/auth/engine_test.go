@@ -376,3 +376,35 @@ func TestStrictRequestEnvelopeFailuresDoNotConsumeSequence(t *testing.T) {
 		t.Fatalf("schema rejection consumed request sequence: %v", err)
 	}
 }
+
+func TestDisabledWorkspaceNeedsFreshProofAfterRebind(t *testing.T) {
+	ctx := context.Background()
+	now := time.UnixMilli(1797238445314)
+	e := newTestEngine(t, func() time.Time { return now })
+	key := "ws1_0123456789abcdef0123"
+	a := newTestClient(t, e, key, RoleTARS, 1, 12)
+	b := newTestClient(t, e, "ws1_1123456789abcdef0123", RoleCOOP, 1, 13)
+	proveTestClient(t, ctx, e, &a)
+	proveTestClient(t, ctx, e, &b)
+	old := a.result.ConnectionID
+	e.DisableWorkspace(key)
+	if _, ok := e.ActivePrincipal(a.principal.ID); ok || len(e.ListActivePrincipals(key)) != 0 {
+		t.Fatal("access remained active")
+	}
+	if _, err := e.StartConnection(ctx, a.principal.KeyID); err == nil {
+		t.Fatal("disabled identity admitted")
+	}
+	if _, ok := e.ActiveConnection(b.result.ConnectionID); !ok {
+		t.Fatal("other connection lost")
+	}
+	e.EnableWorkspace(key)
+	if _, ok := e.ActiveConnection(old); ok {
+		t.Fatal("old proof survived")
+	}
+	a.result = ConnectionProofResult{}
+	a.clientNonce = base64.RawURLEncoding.EncodeToString(stringOfByte(14))
+	proveTestClient(t, ctx, e, &a)
+	if _, ok := e.ActiveConnection(a.result.ConnectionID); !ok {
+		t.Fatal("fresh proof rejected")
+	}
+}

@@ -273,7 +273,7 @@ func (actor *Actor) Binding() Binding {
 func (actor *Actor) Enable(evidence ActivationEvidence) (Binding, error) {
 	actor.mu.Lock()
 	defer actor.mu.Unlock()
-	if !evidence.TrustPassed || !evidence.LifecyclePassed || !evidence.BidirectionalHistoryPassed || !evidence.InteractiveCompatible {
+	if actor.binding.UnmanagedAt != "" || !evidence.TrustPassed || !evidence.LifecyclePassed || !evidence.BidirectionalHistoryPassed || !evidence.InteractiveCompatible {
 		return Binding{}, ErrWorkspaceVerification
 	}
 	if evidence.ConnectionGeneration == 0 || evidence.ConnectionGeneration < actor.binding.ConnectionGeneration {

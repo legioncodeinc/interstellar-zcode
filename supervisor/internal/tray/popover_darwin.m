@@ -251,7 +251,7 @@ static NSRect recoveryBox(void) { return NSMakeRect(187,372.5,162,26.5); }
     for (NSDictionary *w in spaces) {
         if ([w[@"Key"] isEqual:self.selected]) { match=w; break; }
     }
-    if (!self.selected && spaces.count) {
+    if (!match && spaces.count) {
         match=spaces.firstObject;
         self.selected=match[@"Key"];
     }
@@ -307,14 +307,15 @@ static NSRect recoveryBox(void) { return NSMakeRect(187,372.5,162,26.5); }
         } else {
             NSArray *entries=@[@[@"summary",@"Supervisor Summary…"],@[@"workspace",@"Workspace Status…"],
                 @[@"mail",@"Mailbox Status…"],@[@"check",@"Check Connections"],@[],
-                @[@"start",@"Start Crew…"],@[@"test",@"Test Crew…"],@[],@[@"quit",@"Quit Supervisor"]];
+                @[@"start",@"Start Crew…"],@[@"test",@"Test Crew…"],@[],
+                @[@"remove",@"Remove from Management…"],@[],@[@"quit",@"Quit Supervisor"]];
             for (NSArray *entry in entries) {
                 if (!entry.count) { [menu addItem:NSMenuItem.separatorItem]; continue; }
                 NSMenuItem *item=[menu addItemWithTitle:entry[1] action:@selector(command:) keyEquivalent:@""];
                 item.target=self;
                 item.identifier=entry[0];
                 item.representedObject=key;
-                if ([@[@"start",@"test",@"workspace"] containsObject:entry[0]]) item.enabled=key!=nil;
+                if ([@[@"start",@"test",@"workspace",@"remove"] containsObject:entry[0]]) item.enabled=key!=nil;
             }
         }
         [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(NSMinX(button.frame),NSMaxY(button.frame)+2) inView:self];

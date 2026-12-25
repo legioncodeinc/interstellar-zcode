@@ -58,7 +58,7 @@ export function enrollment(session, directory, env, state = defaultRoot, platfor
   try {
     const cwd = directory && realpathSync(directory);
     const host = env.ZCODE_PROJECT_DIR && realpathSync(env.ZCODE_PROJECT_DIR);
-    let found = null, associated = false;
+    let found = null, associated = false, removed = false;
     for (const key of keys) {
       if (!/^ws1_[0-9a-f]{20}$/.test(key)) continue;
       const dir = join(projects,key);
@@ -66,6 +66,18 @@ export function enrollment(session, directory, env, state = defaultRoot, platfor
       if (b.workspaceKey !== key || typeof b.workspace?.workspacePath !== "string") return blocked("invalid-binding");
       const path = b.workspace.workspacePath;
       if (path !== cwd && path !== host) continue;
+      // Only an intentional, persisted removal overrides a remembered
+      // enrollment. A disabled, missing or damaged binding still fails closed.
+      if (b.unmanagedAt !== undefined) {
+        if (b.enabled !== false || b.interactiveCompatible !== true ||
+            !generation(b.connectionGeneration) || typeof b.unmanagedAt !== "string" ||
+            !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(b.unmanagedAt) ||
+            !Number.isFinite(Date.parse(b.unmanagedAt))) return blocked("invalid-binding");
+        if (session !== env.ZCODE_SESSION_ID || cwd !== path || host !== path) return blocked("identity-mismatch");
+        if (found || removed) return blocked("ambiguous-claim");
+        removed = true;
+        continue;
+      }
       const roster = optional(join(dir,"roster.json"));
       // Go serializes an empty cloned claim slice as null. A bound
       // workspace with no claims is still an ordinary task.
@@ -91,6 +103,7 @@ export function enrollment(session, directory, env, state = defaultRoot, platfor
           !/^prin_[a-zA-Z0-9_-]+$/.test(m.principal)) return blocked("invalid-member");
       found = {member:{key,role:claim.role,session}, claimGeneration:m.generation, connectionGeneration:b.connectionGeneration};
     }
+    if (removed) return found || associated ? blocked("ambiguous-claim") : ordinary("workspace-unmanaged");
     if (found) return found;
     if (previous) return blocked("enrollment-missing");
     return associated ? ordinary("other-task-in-crew-workspace") : absent();
@@ -117,6 +130,7 @@ export function modeMessage(result) {
     " and the ZCode Desktop channel is connected. Reuse this workspace’s existing crew. Do not spawn duplicate roles.";
   if (result.mode === "disconnected") return "Interstellar mode: disconnected (" + result.reason +
     "). Supervisor enrollment or connectivity could not be verified. Preserve the current crew. Stop routing and spawning. Never switch transports, re-claim roles or replay a message. Check Supervisor and the ZCode extension.";
+  if (result.reason === "workspace-unmanaged") return "Interstellar mode: plugin-only. Management was removed for this workspace. Earlier Supervisor instructions are inactive. Do not route or start a replacement crew automatically.";
   if (result.reason === "other-task-in-crew-workspace") return "Interstellar mode: plugin-only. This workspace already has a crew. This task is not enrolled. Open the existing role from Supervisor. Do not start a duplicate crew.";
   return "Interstellar mode: plugin-only. No verified Supervisor enrollment for this task. Use available plugin capabilities only. Check authorization and available tools before delegating. Do not assume cross-session delivery.";
 }

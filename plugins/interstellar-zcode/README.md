@@ -98,6 +98,14 @@ The role hook supplies the signed message client only to an enrolled task. **Che
 
 For new tasks and messages the supervisor calls the Desktop extension over a private local socket. The extension checks the registered workspace, calls ZCode’s session API, and checks the returned operation. Task creation and handoffs stop if the extension is missing, access was revoked or the selected task is busy. Check the existing task and the mailbox before trying again if delivery is uncertain. The supervisor does not send a second copy through a standalone app server.
 
+## Remove or restore a workspace on macOS
+
+Select the folder in the orbit menu. Open **gear → Remove from Management…** and check the full folder path, role count and mailbox totals before confirming. Cancel leaves everything in place. An active delivery, pending mail or unresolved failure blocks removal. Check **Mailbox Status** before trying again.
+
+Supervisor removes only that folder from its managed list, stops recovery for it and invalidates its active crew connections. Its chats, files, model, registration records and message history stay on disk. Supervisor archives a copy of the receipts. The plugin reports `plugin-only` with reason `workspace-unmanaged`. A dropped connection or missing registration still reports `disconnected`.
+
+To bring it back, keep the original folder and chats available in ZCode. Choose **Bind Workspace**, select **Rebind ·** followed by the original path, click **Continue**, then **Rebind Workspace**. Supervisor verifies the project and idle conversations and requires fresh signed connections. Rebinding the saved workspace creates no tasks and sends no prompts. If the project or a role cannot be verified, check the original conversation and workspace before retrying. Never select a new project as a substitute.
+
 ## Read the popover
 
 | Indicator | Meaning |

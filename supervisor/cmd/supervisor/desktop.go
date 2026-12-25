@@ -110,12 +110,35 @@ func (d *desktopController) bindWorkspace(ctx context.Context) (string, error) {
 	if err != nil && !store.IsNotFound(err) {
 		return "Cannot load existing projects.", err
 	}
-	if len(known) >= d.config.WorkspaceLimit {
+	managed := 0
+	removed := map[string]workspace.Binding{}
+	for _, row := range known {
+		if !row.Directory {
+			continue
+		}
+		current, e := d.manager.Binding(row.Name)
+		if e != nil {
+			return "Cannot check an existing binding.", e
+		}
+		if current.UnmanagedAt != "" {
+			removed[row.Name] = current
+		} else {
+			managed++
+		}
+	}
+	if managed >= d.config.WorkspaceLimit {
 		return "Workspace limit reached.", nil
 	}
 	for _, b := range projects {
 		key, e := desktopWorkspaceKey(b)
 		if e != nil {
+			continue
+		}
+		if saved, ok := removed[key]; ok {
+			if saved.Workspace.WorkspacePath == b.WorkspacePath && saved.Workspace.WorkspaceKey == b.WorkspaceKey {
+				labels = append(labels, "Rebind · "+b.WorkspacePath)
+				choices = append(choices, b)
+			}
 			continue
 		}
 		var existing workspace.Binding
@@ -132,7 +155,7 @@ func (d *desktopController) bindWorkspace(ctx context.Context) (string, error) {
 	if len(choices) == 0 {
 		return "No new projects found. Open the folder in ZCode and send a first message, then try Bind Workspace again.", nil
 	}
-	i := tray.Choose("Bind Workspace", "Choose a trusted local ZCode project. The next step lists the available models. Existing conversations are left alone.", "Choose Model", labels)
+	i := tray.Choose("Bind Workspace", "Choose a trusted local ZCode project. Rebind restores saved conversations without a new prompt. New projects require model verification.", "Continue", labels)
 	if i < 0 || i >= len(choices) {
 		return "", nil
 	}
@@ -145,6 +168,11 @@ func (d *desktopController) bindWorkspace(ctx context.Context) (string, error) {
 	verified, err := c.DiscoverWorkspace(ctx)
 	if err != nil || verified != b {
 		return "The folder has no unique ZCode project.", api.Reject("workspaceScopeRejected")
+	}
+	if k, e := desktopWorkspaceKey(verified); e == nil {
+		if saved, ok := removed[k]; ok {
+			return d.rebindWorkspace(ctx, saved, verified)
+		}
 	}
 	anchor, models, err := c.DesktopCatalog(ctx)
 	if err != nil {

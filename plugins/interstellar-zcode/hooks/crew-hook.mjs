@@ -322,12 +322,13 @@ function context(event, text) {
 export function handle(event, data, env = process.env, section = "role", cache = null) {
   if (!sections.includes(section)) return {};
   const sid = sessionIdOf(data);
-  let pluginNotice = "";
+  let pluginNotice = "", unmanaged = false;
   if (sid && ["SessionStart", "UserPromptSubmit", "UserPromptExpansion"].includes(event)) {
     // One bounded signed probe per event, on the primary hook only.
     // The three supplemental hooks supply references and never choose a route.
     const mode = section === "role" ? detectSupervisor(sid, data.cwd, env) : enrollment(sid, data.cwd, env);
     if (mode.mode === "disconnected") return section === "role" ? context(event, modeMessage(mode)) : {};
+    unmanaged = mode.reason === "workspace-unmanaged";
     if (mode.mode === "plugin-only") pluginNotice = modeMessage(mode) + "\n";
     const member = mode.member;
     if (member) {
@@ -357,13 +358,13 @@ export function handle(event, data, env = process.env, section = "role", cache =
     case "UserPromptExpansion": {
       const fromExpansion = event === "UserPromptExpansion" && typeof data.command_name === "string";
       const role = fromExpansion ? roleFromCommand(data.command_name.trim().split(/\s/)[0], true) : roleFromPrompt(data.prompt);
-      if (!role || !sid) return {};
+      if (!role || !sid) return unmanaged ? context(event, pluginNotice) : {};
       return writeClaim(sid, role, { cwd: data.cwd }, env) ? context(event, pluginNotice + claimContext(role)) : {};
     }
     case "SessionStart": {
       const claim = readClaim(sid, env);
       const role = claim ? claim.role : roleFromAgentType(data.agent_type);
-      if (!role) return {};
+      if (!role) return unmanaged ? context(event, pluginNotice) : {};
       const source = typeof data.source === "string" && /^[a-z]{1,20}$/.test(data.source) ? data.source : "";
       return context("SessionStart", pluginNotice + startContext(role, source, claim ? claim.effortFolder : null));
     }

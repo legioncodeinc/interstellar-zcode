@@ -234,17 +234,22 @@ func (e *Engine) Principal(principalID string) (Principal, bool) {
 }
 
 func (e *Engine) ActivePrincipal(principalID string) (Principal, bool) {
-	principal, found := e.Principal(principalID)
-	if !found || principal.State == PrincipalRevoked || principal.State == PrincipalPendingVerification {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	principal, found := e.principals[principalID]
+	if !found || e.disabledWorkspaces[principal.WorkspaceKey] || principal.State == PrincipalRevoked || principal.State == PrincipalPendingVerification {
 		return Principal{}, false
 	}
-	return principal, true
+	return clonePrincipal(principal), true
 }
 
 func (e *Engine) ListActivePrincipals(workspaceKey string) []Principal {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	result := make([]Principal, 0)
+	if e.disabledWorkspaces[workspaceKey] {
+		return result
+	}
 	for _, principal := range e.principals {
 		if principal.WorkspaceKey == workspaceKey && principal.State != PrincipalRevoked && principal.State != PrincipalPendingVerification {
 			result = append(result, clonePrincipal(principal))

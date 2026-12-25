@@ -51,6 +51,9 @@ func (d *desktopController) runTray(ctx context.Context, service *core.Service, 
 				tray.ShowDetails("Couldn’t open "+role, "Check the workspace and ZCode connection. "+api.ErrorCode(err))
 			}
 		},
+		RemoveWorkspace: func(key string) {
+			d.perform(ctx, func(ctx context.Context) (string, error) { return d.removeWorkspace(ctx, key) })
+		},
 		BindWorkspace: func() { d.perform(ctx, d.bindWorkspace) },
 		TestCrew: func(key string) {
 			d.perform(ctx, func(ctx context.Context) (string, error) { return d.checkCrew(ctx, key) })

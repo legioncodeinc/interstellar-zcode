@@ -49,6 +49,8 @@ You need a [configured Supervisor installation](supervisor/README.md#before-you-
 
 The plugin checks [Supervisor mode](plugins/interstellar-zcode/README.md#check-the-current-mode) for the current task. A disconnected role keeps its enrollment. If a role is unavailable or delivery is uncertain, use **gear → Workspace Status** and **Mailbox Status**. Check the target chat before considering another send. Never send the same work through a second channel. See the [menu bar guide](plugins/interstellar-zcode/README.md#interstellar-supervisor-on-macos) for status indicators and recovery.
 
+To stop managing just one project, select its folder and use **gear → Remove from Management…**. Its ZCode chats and files stay in place. [Restore the saved workspace](plugins/interstellar-zcode/README.md#remove-or-restore-a-workspace-on-macos) from **Bind Workspace** without starting another crew.
+
 ## From request to reviewed code
 
 ```mermaid
